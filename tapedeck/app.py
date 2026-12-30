@@ -129,7 +129,14 @@ def show_in_file_manager(folder: Path, files: list[Path]) -> None:
         subprocess.Popen(["xdg-open", folder])
 
 
+def use_bundled_tools() -> None:
+    """In the built app, let yt-dlp find the Deno that was packed with it."""
+    if bundle := getattr(sys, "_MEIPASS", None):
+        os.environ["PATH"] = bundle + os.pathsep + os.environ.get("PATH", "")
+
+
 def main() -> None:
+    use_bundled_tools()
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     api = Api()
     api._window = webview.create_window(

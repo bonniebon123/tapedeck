@@ -16,6 +16,7 @@ dependencies = [
 dynamic = ["version"]
 
 [project.optional-dependencies]
+build = ["pyinstaller"]
 dev = ["pytest", "ruff"]
 
 [project.gui-scripts]

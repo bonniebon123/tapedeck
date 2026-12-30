@@ -14,17 +14,21 @@ downloading.
 
 ## Install
 
-You need [Python](https://www.python.org/downloads/) 3.11 or newer and
-[ffmpeg](https://ffmpeg.org/download.html). On Windows, ffmpeg is one command:
+Tapedeck needs [ffmpeg](https://ffmpeg.org/download.html). On Windows, that's one command:
 
 ```
 winget install ffmpeg
 ```
 
-Download or clone this repository. On Windows, double-click `Tapedeck.bat`. The first start
-takes a minute while it sets itself up.
+### Windows
 
-On macOS and Linux:
+Install [Python](https://www.python.org/downloads/) 3.11 or newer, download or clone this
+repository, and double-click `build.bat`. It makes `dist\Tapedeck.exe`, a single file you can
+keep anywhere. Python isn't needed to run it.
+
+### macOS and Linux
+
+With Python 3.11 or newer:
 
 ```
 python3 -m venv .venv
@@ -38,10 +42,11 @@ Tapedeck is developed on Windows, so reports from other systems are welcome.
 
 ### When downloads stop working
 
-YouTube changes often, and yt-dlp keeps up with it. Updating usually fixes things:
+YouTube changes often, and yt-dlp keeps up with it. Updating usually fixes things.
+On Windows, run `build.bat` again to get an exe with the latest version. Elsewhere:
 
 ```
-.venv\Scripts\python -m pip install -U "yt-dlp[default,deno]"
+.venv/bin/pip install -U "yt-dlp[default,deno]"
 ```
 
 ## Make it yours
@@ -86,6 +91,7 @@ File names follow yt-dlp's
 | `tapedeck/formats.py` | Every format and its yt-dlp options. Add new ones here |
 | `tapedeck/places.py` | Folders and finding the most recent one |
 | `tapedeck/settings.py` | Loading, checking and saving settings |
+| `Tapedeck.spec` | How the Windows exe is put together |
 | `tapedeck/ui/` | The interface, in plain HTML, CSS and JavaScript with no build step |
 
 To run the checks:
