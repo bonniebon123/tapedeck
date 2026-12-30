@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from yt_dlp import YoutubeDL
 
-from tapedeck.formats import AUDIO, VIDEO
+from tapedeck.formats import AUDIO, VIDEO, Choice
 from tapedeck.places import Place
 
 # Browsers whose sign-ins yt-dlp can borrow for posts that need an account.
@@ -26,6 +26,35 @@ def default_places() -> list[Place]:
     return [Place("Downloads", str(Path.home() / "Downloads"))]
 
 
+@dataclass(frozen=True)
+class Preset:
+    """A named set of choices for the main form."""
+
+    name: str
+    kind: str
+    format: str
+    quality: int = 0
+    place: Place | None = None  # None leaves the current place alone
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Preset":
+        choice = Choice(data["kind"], data["format"], int(data.get("quality") or 0))
+        place = Place.from_dict(data["place"]) if data.get("place") else None
+        name = str(data.get("name") or "").strip() or choice.format.upper()
+        return cls(name, choice.kind, choice.format, choice.quality, place)
+
+
+def read_all(kind: type, items: list | None) -> list:
+    """Turn JSON items into places or presets, leaving out the ones that make no sense."""
+    result = []
+    for item in items or []:
+        try:
+            result.append(kind.from_dict(item))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+    return result
+
+
 @dataclass
 class Settings:
     # What was picked last time
@@ -36,6 +65,7 @@ class Settings:
     audio_quality: int = 0
     place: int = 0  # index into `places`
     places: list[Place] = field(default_factory=default_places)
+    presets: list[Preset] = field(default_factory=list)
 
     # Appearance
     appearance: str = "system"
@@ -46,6 +76,9 @@ class Settings:
     embed_metadata: bool = True
     embed_thumbnail: bool = True
     parallel: int = 2
+    list_folders: bool = False  # give every playlist and album its own folder
+    history: bool = True
+    check_updates: bool = True
     sign_in_from: str = ""  # one of BROWSERS; empty never touches a browser
     ytdlp: dict = field(default_factory=dict)
 
@@ -54,16 +87,11 @@ class Settings:
         """Build settings from untrusted JSON, falling back per field."""
         settings = cls()
         for name, default in asdict(settings).items():
-            if name != "places" and type(data.get(name)) is type(default):
+            if name not in ("places", "presets") and type(data.get(name)) is type(default):
                 setattr(settings, name, data[name])
 
-        places = []
-        for item in data.get("places") or []:
-            try:
-                places.append(Place.from_dict(item))
-            except (AttributeError, KeyError, TypeError, ValueError):
-                continue
-        settings.places = places or default_places()
+        settings.places = read_all(Place, data.get("places")) or default_places()
+        settings.presets = read_all(Preset, data.get("presets"))
 
         defaults = cls()
         if settings.kind not in ("video", "audio"):

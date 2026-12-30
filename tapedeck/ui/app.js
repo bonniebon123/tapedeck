@@ -1,29 +1,44 @@
+import { catalog, fillQuality, formatDate, formatDuration, formatOptions } from "./choices.js";
 import { $, fillSelect, fillSwitch, showError } from "./dom.js";
 import { setUpDownloads, watchDownloads } from "./downloads.js";
+import { setUpDrop } from "./drop.js";
+import { setUpHistory } from "./history.js";
 import { setUpPlaceDialog } from "./places.js";
+import { setUpPresets } from "./presets.js";
+import { setUpSearch } from "./search.js";
 import { setUpSettings } from "./settings.js";
+import { forgetSongs, loadSongs, pickedSongs, setUpSongs } from "./songs.js";
+import { setUpTabs, showTab } from "./tabs.js";
 import { applyTheme } from "./theme.js";
+import { setUpUpdates } from "./updates.js";
 
 const LOOKUP_DELAY = 400;
 
-const state = {
-  settings: null,
-  formats: null,
-  resolutions: [],
-  bitrates: [],
-  audioOnly: false, // Spotify links have no video to offer
-  video: null, // what the current link points to, once looked up
-};
-
+let settings;
+let video = null; // what the current link points to, once looked up
+let audioOnly = false; // Spotify links have no video to offer
 let api;
 let lookupTimer;
 let lookupNumber = 0;
 
+/** What the other tabs need from this one. */
+const app = {
+  get api() { return api; },
+  get settings() { return settings; },
+  update: updateSettings,
+  choice: () => choiceFor(settings.kind),
+  openLink,
+  async download(url, title) {
+    await api.download(url, title, app.choice(), currentPlace());
+    watchDownloads();
+  },
+};
+
 async function start() {
   api = window.pywebview.api;
   const data = await api.start();
-  Object.assign(state, {
-    settings: data.settings,
+  settings = data.settings;
+  Object.assign(catalog, {
     formats: data.formats,
     resolutions: data.resolutions,
     bitrates: data.bitrates,
@@ -33,10 +48,20 @@ async function start() {
   $("ffmpeg-missing").hidden = data.ffmpeg;
   $("versions").textContent = `Tapedeck ${data.version}, yt-dlp ${data.ytdlp}`;
 
-  const settings = { get: () => state.settings, update: updateSettings };
-  setUpPlaceDialog(api, settings);
-  setUpSettings(api, settings);
+  const store = { get: () => settings, update: updateSettings };
+  setUpPlaceDialog(api, store);
+  setUpSettings(api, store);
   setUpDownloads(api);
+  setUpSongs(app);
+  setUpSearch(app);
+  setUpPresets(app);
+  setUpHistory(app);
+  setUpUpdates(app);
+  setUpTabs();
+  setUpDrop((link) => {
+    showTab("download");
+    openLink(link);
+  });
 
   $("url").addEventListener("input", onLinkChanged);
   $("quality").addEventListener("change", () =>
@@ -52,42 +77,40 @@ async function start() {
 }
 
 async function updateSettings(changes) {
-  state.settings = await api.save_settings({ ...state.settings, ...changes });
+  settings = await api.save_settings({ ...settings, ...changes });
   render();
 }
 
 /** Save a choice made in the main form. Applied right away, stored in the background. */
 function remember(changes) {
-  Object.assign(state.settings, changes);
+  Object.assign(settings, changes);
   render();
-  api.save_settings(state.settings).catch((error) => showError($("download-error"), error));
+  api.save_settings(settings).catch((error) => showError($("download-error"), error));
 }
 
-const currentKind = () => (state.audioOnly ? "audio" : state.settings.kind);
+const currentKind = () => (audioOnly ? "audio" : settings.kind);
+const currentPlace = () => settings.places[settings.place];
+
+function choiceFor(kind) {
+  return { kind, format: settings[`${kind}_format`], quality: settings[`${kind}_quality`] };
+}
 
 function render() {
-  const { settings, formats } = state;
-  const kind = currentKind();
-  const format = settings[`${kind}_format`];
+  const { kind, format, quality } = choiceFor(currentKind());
 
   applyTheme(settings);
   fillSwitch(
     $("kinds"), "kind",
     [{ value: "video", label: "Video" }, { value: "audio", label: "Audio" }]
-      .filter(({ value }) => value === "audio" || !state.audioOnly),
+      .filter(({ value }) => value === "audio" || !audioOnly),
     kind, (value) => pick("kind", value),
   );
-  fillSwitch(
-    $("formats"), "format",
-    Object.entries(formats[kind]).map(([value, { label }]) => ({ value, label })),
-    format, (value) => pick("format", value),
-  );
+  fillSwitch($("formats"), "format", formatOptions(kind), format, (value) => pick("format", value));
 
-  const { note, lossless } = formats[kind][format];
+  const { note } = catalog.formats[kind][format];
   $("format-note").textContent = note;
   $("format-note").hidden = !note;
-
-  renderQuality(kind, lossless);
+  fillQuality($("quality"), kind, format, quality, video?.resolutions);
 
   fillSelect(
     $("place"),
@@ -103,40 +126,8 @@ function pick(group, value) {
   document.querySelector(`input[name="${group}"]:checked`)?.focus();
 }
 
-function renderQuality(kind, lossless) {
-  const select = $("quality");
-  select.disabled = Boolean(lossless);
-  if (lossless) {
-    fillSelect(select, [{ value: 0, label: "Full quality" }], 0);
-    return;
-  }
-
-  const wanted = state.settings[`${kind}_quality`];
-  if (kind === "audio") {
-    const bitrates = state.bitrates.map((rate) => ({ value: rate, label: `Up to ${rate} kbps` }));
-    fillSelect(select, [{ value: 0, label: "Best available" }, ...bitrates], wanted);
-    return;
-  }
-
-  const known = state.video?.resolutions ?? [];
-  const sizes = known.length ? known : state.resolutions;
-  const best = known.length ? `Best available (${sizeLabel(known[0])})` : "Best available";
-  // If this video doesn't come in the usual size, show the closest one below it.
-  const closest = sizes.find((size) => size <= wanted) ?? sizes.at(-1);
-  fillSelect(
-    select,
-    [{ value: 0, label: best }, ...sizes.map((size) => ({ value: size, label: sizeLabel(size) }))],
-    wanted === 0 ? 0 : closest,
-  );
-}
-
-function sizeLabel(size) {
-  const name = { 4320: "8K", 2160: "4K" }[size];
-  return name ? `${size}p ${name}` : `${size}p`;
-}
-
 async function showPlacePath() {
-  const place = state.settings.places[state.settings.place];
+  const place = currentPlace();
   const line = $("place-path");
   let text;
   let failed = false;
@@ -147,9 +138,14 @@ async function showPlacePath() {
     failed = true;
   }
   // Another place may have been picked while waiting.
-  if (place !== state.settings.places[state.settings.place]) return;
+  if (place !== currentPlace()) return;
   line.textContent = text;
   line.classList.toggle("error", failed);
+}
+
+function openLink(url) {
+  $("url").value = url;
+  onLinkChanged();
 }
 
 function onLinkChanged() {
@@ -158,10 +154,12 @@ function onLinkChanged() {
   showError($("url-error"), null);
   showError($("download-error"), null);
   const url = $("url").value.trim();
-  state.audioOnly = /^https?:\/\/[\w.]*spotify\.(com|link)\//i.test(url);
+  audioOnly = /^(https?:\/\/[\w.-]*spotify\.|spotify:)/i.test(url);
+  forgetSongs();
   setVideo(null);
-  if (/^https?:\/\/\S+\.\S+/i.test(url)) {
-    lookupTimer = setTimeout(() => lookUp(url, lookupNumber), LOOKUP_DELAY);
+  if (/^(https?:\/\/\S+\.\S+|spotify:\w+:\w+)/i.test(url)) {
+    const number = lookupNumber;
+    lookupTimer = setTimeout(() => lookUp(url, number), LOOKUP_DELAY);
   }
 }
 
@@ -171,8 +169,10 @@ async function lookUp(url, number) {
   $("preview-title").textContent = "Looking up the link…";
   $("preview-details").textContent = "";
   try {
-    const video = await api.look_up(url);
-    if (number === lookupNumber) setVideo(video);
+    const found = await api.look_up(url);
+    if (number !== lookupNumber) return;
+    setVideo(found);
+    if (found.songs) loadSongs(url);
   } catch (error) {
     if (number !== lookupNumber) return;
     setVideo(null);
@@ -180,8 +180,8 @@ async function lookUp(url, number) {
   }
 }
 
-function setVideo(video) {
-  state.video = video;
+function setVideo(found) {
+  video = found;
   $("preview").hidden = !video;
   if (video) {
     const length = video.live ? "Live now" : formatDuration(video.duration);
@@ -191,22 +191,15 @@ function setVideo(video) {
     $("preview-image").style.visibility = video.thumbnail ? "visible" : "hidden";
     if (video.thumbnail) $("preview-image").src = video.thumbnail;
   }
-  $("preview-note").textContent = video?.note ?? "";
-  $("preview-note").hidden = !video?.note;
+  const before = video?.last_time && `You downloaded this on ${formatDate(video.last_time)}.`;
+  const note = [before, video?.note].filter(Boolean).join(" ");
+  $("preview-note").textContent = note;
+  $("preview-note").hidden = !note;
   render();
-}
-
-function formatDuration(seconds) {
-  if (!seconds) return "";
-  const [h, m, s] = [seconds / 3600, (seconds / 60) % 60, seconds % 60].map(Math.floor);
-  const pad = (number) => String(number).padStart(2, "0");
-  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
 async function onDownload(event) {
   event.preventDefault();
-  const { settings, video } = state;
-  const kind = currentKind();
   const url = $("url").value.trim();
   showError($("download-error"), null);
   if (!url) {
@@ -216,14 +209,9 @@ async function onDownload(event) {
 
   $("download").disabled = true;
   try {
-    const choice = {
-      kind,
-      format: settings[`${kind}_format`],
-      quality: Number($("quality").value),
-    };
-    await api.download(url, video?.title ?? "", choice, settings.places[settings.place]);
-    $("url").value = "";
-    onLinkChanged();
+    const choice = { ...choiceFor(currentKind()), quality: Number($("quality").value) };
+    await api.download(url, video?.title ?? "", choice, currentPlace(), pickedSongs());
+    openLink("");
     watchDownloads();
   } catch (error) {
     showError($("download-error"), error);

@@ -41,6 +41,8 @@ export function setUpSettings(api, settings) {
     $("sign-in-from").value = current.sign_in_from;
     $("embed-thumbnail").checked = current.embed_thumbnail;
     $("embed-metadata").checked = current.embed_metadata;
+    $("list-folders").checked = current.list_folders;
+    $("check-updates").checked = current.check_updates;
     showError($("settings-error"), null);
     renderPlaces();
     dialog.showModal();
@@ -58,6 +60,7 @@ export function setUpSettings(api, settings) {
     $("accent").value = currentAccent();
   });
   $("open-config").addEventListener("click", () => api.open_config());
+  $("open-licenses").addEventListener("click", () => api.open_licenses());
   dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => applyTheme(settings.get()));
 
@@ -74,6 +77,8 @@ export function setUpSettings(api, settings) {
         sign_in_from: $("sign-in-from").value,
         embed_thumbnail: $("embed-thumbnail").checked,
         embed_metadata: $("embed-metadata").checked,
+        list_folders: $("list-folders").checked,
+        check_updates: $("check-updates").checked,
         places,
         place: Math.max(0, selected),
       });

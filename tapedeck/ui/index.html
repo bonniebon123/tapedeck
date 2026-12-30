@@ -11,18 +11,28 @@
 <body>
   <header>
     <h1>Tapedeck</h1>
+    <nav role="tablist" aria-label="Sections">
+      <button type="button" role="tab" id="tab-download" aria-controls="page-download">Download</button>
+      <button type="button" role="tab" id="tab-search" aria-controls="page-search">Search</button>
+      <button type="button" role="tab" id="tab-presets" aria-controls="page-presets">Presets</button>
+      <button type="button" role="tab" id="tab-history" aria-controls="page-history">History</button>
+    </nav>
     <button type="button" class="quiet" id="open-settings">Settings</button>
   </header>
 
-  <main>
+  <main id="page-download" role="tabpanel" aria-labelledby="tab-download">
+    <p class="notice" id="update-notice" hidden>
+      <span id="update-text"></span>
+      <button type="button" class="link" id="update-now"></button>
+    </p>
     <p class="notice" id="ffmpeg-missing" hidden>
-      ffmpeg isn't installed, so downloads can't be converted or joined.
+      ffmpeg wasn't found, so downloads can't be converted or joined.
       On Windows, run <code>winget install ffmpeg</code>, then restart Tapedeck.
     </p>
 
     <form id="form" autocomplete="off">
       <input id="url" type="text" inputmode="url" spellcheck="false"
-             aria-label="Video link" placeholder="Paste a YouTube, TikTok, Instagram or Spotify link">
+             aria-label="Video link" placeholder="Paste or drop a YouTube, TikTok, Instagram or Spotify link">
       <p class="error" id="url-error" role="alert" hidden></p>
 
       <div id="preview" hidden>
@@ -33,6 +43,10 @@
         </div>
       </div>
       <p class="muted" id="preview-note" hidden></p>
+      <p id="check-songs-line" hidden>
+        <button type="button" id="check-songs"></button>
+        <span class="muted" id="check-songs-status"></span>
+      </p>
 
       <div class="row">
         <span class="label" id="kind-label">Save as</span>
@@ -73,14 +87,89 @@
     </section>
   </main>
 
+  <main id="page-search" role="tabpanel" aria-labelledby="tab-search" hidden>
+    <form id="search-form" autocomplete="off">
+      <div class="pair">
+        <input id="search-text" type="text" aria-label="Search YouTube" placeholder="Search YouTube">
+        <button type="submit" class="primary" id="search-go">Search</button>
+      </div>
+      <div class="switch" id="search-kinds" role="radiogroup" aria-label="What to look for"></div>
+    </form>
+    <p class="muted" id="search-choice"></p>
+    <p class="error" id="search-error" role="alert" hidden></p>
+    <p class="muted" id="search-status" role="status" hidden></p>
+    <ul class="results" id="search-results"></ul>
+    <button type="button" id="search-more" hidden>Show more</button>
+  </main>
+
+  <main id="page-presets" role="tabpanel" aria-labelledby="tab-presets" hidden>
+    <div class="section-head">
+      <p class="muted">Save the combinations you use a lot.</p>
+      <button type="button" id="new-preset">New preset…</button>
+    </div>
+    <p class="error" id="presets-error" role="alert" hidden></p>
+    <ul class="entries" id="preset-list"></ul>
+    <p class="empty" id="presets-empty">No presets yet. A new one starts from what's picked in Download.</p>
+  </main>
+
+  <main id="page-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+    <div class="section-head">
+      <label><input id="history-on" type="checkbox"> Keep a history of downloads</label>
+      <button type="button" class="quiet" id="history-clear">Clear history</button>
+    </div>
+    <p class="error" id="history-error" role="alert" hidden></p>
+    <ul class="entries" id="history-list"></ul>
+    <p class="empty" id="history-empty"></p>
+  </main>
+
   <template id="download-item">
     <li>
       <p class="item-title"></p>
-      <button type="button" class="quiet item-action"></button>
+      <span class="item-actions">
+        <button type="button" class="quiet item-retry" hidden>Retry</button>
+        <button type="button" class="quiet item-action"></button>
+      </span>
       <progress max="100" value="0"></progress>
       <p class="muted item-status"></p>
+      <details class="item-missed" hidden>
+        <summary></summary>
+        <ul class="muted"></ul>
+      </details>
     </li>
   </template>
+
+  <dialog id="songs-dialog" class="wide" aria-labelledby="songs-title">
+    <form method="dialog">
+      <h2 id="songs-title">Check songs</h2>
+      <p class="muted" id="songs-summary" role="status"></p>
+      <label><input id="songs-only-doubtful" type="checkbox"> Only show songs that need a look</label>
+      <ul class="entries" id="songs-list"></ul>
+      <div class="actions">
+        <button type="submit" class="primary">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="preset-dialog" aria-labelledby="preset-title">
+    <form method="dialog">
+      <h2 id="preset-title">New preset</h2>
+      <label class="stacked">Name <input id="preset-name" type="text"></label>
+      <label class="stacked">Save as
+        <select id="preset-kind">
+          <option value="video">Video</option>
+          <option value="audio">Audio</option>
+        </select>
+      </label>
+      <label class="stacked">Format <select id="preset-format"></select></label>
+      <label class="stacked">Quality <select id="preset-quality"></select></label>
+      <label class="stacked">Save to <select id="preset-place"></select></label>
+      <p class="error" id="preset-error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="primary">Save preset</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="place-dialog" aria-labelledby="place-dialog-title">
     <form method="dialog">
@@ -153,8 +242,18 @@
       <label><input id="embed-thumbnail" type="checkbox"> Add the thumbnail as cover art</label>
       <label><input id="embed-metadata" type="checkbox"> Add title, channel and chapters</label>
 
+      <label><input id="list-folders" type="checkbox"> Give each playlist and album its own folder</label>
+
       <h3>Places</h3>
       <ul id="place-list"></ul>
+
+      <h3>yt-dlp</h3>
+      <p class="muted">The part that does the downloading. If a site stops working, update it.</p>
+      <div class="pair">
+        <button type="button" id="check-update">Check for updates</button>
+        <span class="muted beside" id="update-status" role="status"></span>
+      </div>
+      <label><input id="check-updates" type="checkbox"> Check when Tapedeck starts</label>
 
       <h3>More</h3>
       <p class="muted">
@@ -163,6 +262,8 @@
       </p>
       <button type="button" id="open-config">Open config folder</button>
       <p class="muted" id="versions"></p>
+      <p class="muted">Tapedeck is open source, and so is everything in it.
+        <button type="button" class="link" id="open-licenses">Licenses</button></p>
 
       <p class="error" id="settings-error" role="alert" hidden></p>
       <div class="actions">

@@ -1,33 +1,33 @@
-"""Spotify links.
+"""Reading Spotify links.
 
-Spotify's own audio is copy-protected and is never downloaded. This reads what
-a public link lists, finds each song on YouTube, and tags the result with
-Spotify's title, artists and cover.
+Spotify's own audio is copy-protected and is never downloaded. This only reads
+what a public link lists. `matching.py` finds the songs on YouTube.
 """
 
 import json
+import logging
 import re
-import urllib.error
-import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 
-from yt_dlp import YoutubeDL
+import requests
 from yt_dlp.postprocessor import PostProcessor
 
-LINK = re.compile(
-    r"https?://open\.spotify\.com/(?:intl-[\w-]+/)?(track|album|playlist)/([A-Za-z0-9]+)", re.I
-)
+log = logging.getLogger(__name__)
+
+SPOTIFY = re.compile(r"spotify\.com/|spotify\.link/|spotify\.app\.link/|spotify:\w+:", re.I)
+SHORT_LINK = re.compile(r"https?://(?:spotify\.link|spotify\.app\.link)/\S+", re.I)
+# Matches web links and spotify:track:… codes. IDs are always 22 characters, which
+# keeps links apart when several were pasted without anything between them.
+ITEM = re.compile(r"\b(track|album|playlist|artist)[/:]([A-Za-z0-9]{22})")
 PAGE_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
 
 # Spotify's public page stops here, even when the playlist goes on.
 MOST_SONGS = 100
-
-# Versions to avoid, unless the song's own title says it is one.
-OTHER_VERSIONS = (
-    "live", "cover", "karaoke", "instrumental", "remix", "slowed", "sped", "nightcore", "8d",
-    "reaction", "tutorial",
-)  # fmt: skip
-LENGTH_TOLERANCE = 12  # seconds
+COPY_TIP = (
+    "In Spotify's desktop app, select the songs, press Ctrl+C and paste them here instead. "
+    "That works for any number of songs, including private playlists and Liked Songs."
+)
 
 
 class SpotifyError(Exception):
@@ -40,6 +40,7 @@ class Song:
     title: str
     artists: tuple[str, ...]
     seconds: float
+    explicit: bool = False
     album: str | None = None
     number: int | None = None
     cover: str | None = None
@@ -52,26 +53,56 @@ class Song:
 
 @dataclass(frozen=True)
 class Listing:
-    kind: str
+    kind: str  # track, album, playlist, artist or selection
     title: str
     by: str
     cover: str | None
     songs: list[Song] = field(default_factory=list)
 
 
-def is_spotify(url: str) -> bool:
-    return "spotify.com/" in url.lower() or "spotify.link/" in url.lower()
+def is_spotify(text: str) -> bool:
+    return bool(SPOTIFY.search(text))
 
 
-def read(url: str) -> Listing:
-    match = LINK.match(url.strip())
-    if not match:
-        raise SpotifyError("Only links to Spotify songs, albums and playlists work.")
-    return parse(_page_data(match[1].lower(), match[2]))
+def read(text: str) -> Listing:
+    """Read one Spotify link, or a whole selection of songs copied from Spotify."""
+    if short := SHORT_LINK.search(text):
+        text = _expand(short[0])
+    items = list(dict.fromkeys(ITEM.findall(text)))
+    if not items:
+        raise SpotifyError("Only links to Spotify songs, albums, playlists and artists work.")
+
+    if len(items) == 1:
+        try:
+            return parse(_page_data(*items[0]))
+        except SpotifyError as error:
+            if items[0][0] != "playlist":
+                raise
+            raise SpotifyError(f"That playlist isn't public. {COPY_TIP}") from error
+    return _read_selection([spotify_id for kind, spotify_id in items if kind == "track"])
 
 
-def with_details(song: Song) -> Song:
+def _read_selection(ids: list[str]) -> Listing:
+    if not ids:
+        raise SpotifyError("Paste one album, playlist or artist at a time.")
+
+    def read_song(spotify_id: str) -> Song | None:
+        try:
+            return parse(_page_data("track", spotify_id)).songs[0]
+        except SpotifyError:
+            log.warning("Could not read Spotify song %s", spotify_id)
+            return None
+
+    with ThreadPoolExecutor(8) as pool:
+        songs = [song for song in pool.map(read_song, ids) if song]
+    if not songs:
+        raise SpotifyError("Couldn't read any of those songs.")
+    return Listing("selection", f"{len(songs)} songs from Spotify", "", songs[0].cover, songs)
+
+
+def with_details(song: Song, album: str | None = None) -> Song:
     """Fill in the cover and release date, which playlists leave out."""
+    song = replace(song, album=song.album or album)
     if song.cover:
         return song
     try:
@@ -81,25 +112,26 @@ def with_details(song: Song) -> Song:
     return replace(song, cover=full.cover, released=full.released)
 
 
-def _page_data(kind: str, spotify_id: str) -> dict:
-    request = urllib.request.Request(
-        f"https://open.spotify.com/embed/{kind}/{spotify_id}",
-        headers={"User-Agent": "Mozilla/5.0"},
-    )
+def _get(url: str) -> requests.Response:
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
-            page = response.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            raise SpotifyError("Spotify has nothing public at that link.") from error
-        raise SpotifyError(f"Spotify answered with an error ({error.code}).") from error
-    except OSError as error:
+        return requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+    except requests.RequestException as error:
         raise SpotifyError("Couldn't reach Spotify.") from error
 
+
+def _expand(url: str) -> str:
+    response = _get(url)
+    return response.url if ITEM.search(response.url) else response.text
+
+
+def _page_data(kind: str, spotify_id: str) -> dict:
+    response = _get(f"https://open.spotify.com/embed/{kind}/{spotify_id}")
+    if response.status_code not in (200, 404):
+        raise SpotifyError(f"Spotify answered with an error ({response.status_code}).")
+    response.encoding = "utf-8"
     try:
-        return json.loads(PAGE_DATA.search(page)[1])["props"]["pageProps"]["state"]["data"][
-            "entity"
-        ]
+        props = json.loads(PAGE_DATA.search(response.text)[1])["props"]["pageProps"]
+        return props["state"]["data"]["entity"]
     except (KeyError, TypeError, ValueError) as error:
         raise SpotifyError("Spotify has nothing public at that link.") from error
 
@@ -109,12 +141,16 @@ def parse(entity: dict) -> Listing:
     released = ((entity.get("releaseDate") or {}).get("isoString") or "")[:10].replace("-", "")
 
     if kind == "track":
-        artists = tuple(artist["name"] for artist in entity["artists"])
         song = Song(
-            entity["id"], title, artists, entity["duration"] / 1000,
-            cover=cover, released=released or None,
-        )  # fmt: skip
-        return Listing(kind, title, ", ".join(artists), cover, [song])
+            id=entity["id"],
+            title=title,
+            artists=tuple(artist["name"] for artist in entity["artists"]),
+            seconds=entity["duration"] / 1000,
+            explicit=bool(entity.get("isExplicit")),
+            cover=cover,
+            released=released or None,
+        )
+        return Listing(kind, title, ", ".join(song.artists), cover, [song])
 
     album = kind == "album"
     songs = [
@@ -123,6 +159,7 @@ def parse(entity: dict) -> Listing:
             title=item["title"],
             artists=tuple(name.strip() for name in item["subtitle"].split(",\u00a0")),
             seconds=item["duration"] / 1000,
+            explicit=bool(item.get("isExplicit")),
             album=title if album else None,
             number=number if album else None,
             cover=cover if album else None,
@@ -139,69 +176,31 @@ def _cover(entity: dict) -> str | None:
     return max(images, key=lambda image: image.get("maxWidth") or 0)["url"] if images else None
 
 
-def find_on_youtube(song: Song, options: dict) -> str | None:
-    """The best matching video, or None if nothing is close enough."""
-    with YoutubeDL(options | {"extract_flat": True}) as ydl:
-        results = ydl.extract_info(f"ytsearch10:{song.name}", download=False) or {}
-    return best_match(song, results.get("entries") or [])
-
-
-def best_match(song: Song, results: list[dict]) -> str | None:
-    ranked = [
-        (score, video["url"]) for video in results if (score := _score(song, video)) is not None
-    ]
-    return max(ranked, key=lambda pair: pair[0])[1] if ranked else None
-
-
-def _score(song: Song, video: dict) -> float | None:
-    found, channel = _words(video.get("title")), _words(video.get("channel"))
-    # "Song (feat. Someone) - Remastered" is usually listed as just "Song".
-    wanted = _words(re.split(r"\s*[(\[]|\s+-\s+", song.title)[0]) or _words(song.title)
-    artist = _words(song.artists[0])
-    off_by = abs((video.get("duration") or 0) - song.seconds)
-
-    if off_by > LENGTH_TOLERANCE or not wanted <= found or not artist & (found | channel):
-        return None
-    if any(word in found and word not in _words(song.title) for word in OTHER_VERSIONS):
-        return None
-
-    score = -off_by
-    if "topic" in channel:  # YouTube's own uploads of the studio recording
-        score += 10
-    if artist <= channel:
-        score += 5
-    return score
-
-
-def _words(text: str | None) -> set[str]:
-    return set(re.findall(r"\w+", (text or "").lower().replace("'", "").replace("\u2019", "")))
-
-
-class SpotifyTags(PostProcessor):
+class SongTags(PostProcessor):
     """Swaps the video's details for the song's, before anything is saved."""
 
-    def __init__(self, song: Song, position: int, total: int):
+    def __init__(self, song: Song, extra: dict | None = None):
         super().__init__()
-        self.song, self.position, self.total = song, position, total
+        self.song, self.extra = song, extra or {}
 
     def run(self, info):
-        song = self.song
-        info.update(
-            title=song.name,
-            track=song.title,
-            artists=list(song.artists),
-            artist=", ".join(song.artists),
-            channel=song.artists[0],
-            uploader=song.artists[0],
-            album=song.album,
-            track_number=song.number,
-            upload_date=song.released,
-            description=None,
-            chapters=None,
-        )
-        if song.cover:
-            info["thumbnails"] = [{"id": "cover", "url": song.cover}]
-            info["thumbnail"] = song.cover
-        if self.total > 1:
-            info.update(playlist_index=self.position, n_entries=self.total)
+        info.update(song_details(self.song) | self.extra)
+        info.update(description=None, chapters=None)
+        if self.song.cover:
+            info["thumbnails"] = [{"id": "cover", "url": self.song.cover}]
+            info["thumbnail"] = self.song.cover
         return [], info
+
+
+def song_details(song: Song) -> dict:
+    return {
+        "title": song.name,
+        "track": song.title,
+        "artists": list(song.artists),
+        "artist": ", ".join(song.artists),
+        "channel": song.artists[0],
+        "uploader": song.artists[0],
+        "album": song.album,
+        "track_number": song.number,
+        "upload_date": song.released,
+    }

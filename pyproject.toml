@@ -11,7 +11,9 @@ license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "pywebview>=6",
+    "requests",
     "yt-dlp[default,deno,curl-cffi]",
+    "ytmusicapi",
 ]
 dynamic = ["version"]
 
@@ -20,7 +22,7 @@ build = ["pyinstaller"]
 dev = ["pytest", "ruff"]
 
 [project.gui-scripts]
-tapedeck = "tapedeck.app:main"
+tapedeck = "tapedeck.__main__:main"
 
 [tool.setuptools]
 packages = ["tapedeck"]
@@ -29,7 +31,7 @@ packages = ["tapedeck"]
 version = { attr = "tapedeck.__version__" }
 
 [tool.setuptools.package-data]
-tapedeck = ["ui/*"]
+tapedeck = ["ui/*", "licenses/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

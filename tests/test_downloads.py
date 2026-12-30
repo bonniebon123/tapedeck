@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from tapedeck import downloads
+from tapedeck import downloads, youtube
 from tapedeck.downloads import DownloadQueue, free_name, readable_error, resolutions
 from tapedeck.formats import Choice, Extras
 
@@ -23,11 +23,18 @@ class FakeYoutubeDL:
     def __exit__(self, *_):
         pass
 
+    def add_post_processor(self, *_, **__):
+        pass
+
+    def prepare_filename(self, info):
+        return f"{info['title']}.{info['ext']}"
+
     def download(self, urls):
         if "broken" in urls[0]:
             self.options["logger"].error("ERROR: [youtube] abc123: Video unavailable")
             return 1
         path = Path(self.options["paths"]["home"]) / "clip.mp4"
+        path.parent.mkdir(exist_ok=True)  # as yt-dlp does
         path.write_text("new")
         report = {"status": "downloading", "info_dict": {}, "downloaded_bytes": 1, "total_bytes": 2}
         self.options["progress_hooks"][0](report)
@@ -47,7 +54,7 @@ def run(tmp_path, monkeypatch):
     monkeypatch.setattr(downloads, "YoutubeDL", FakeYoutubeDL)
     queue = DownloadQueue()
 
-    def add(url):
+    def add(url, **more):
         return queue, queue.add(
             url=url,
             title="Clip",
@@ -55,6 +62,7 @@ def run(tmp_path, monkeypatch):
             choice=Choice("video", "mp4"),
             filename="%(title)s.%(ext)s",
             extras=Extras(),
+            **more,
         )
 
     yield add
@@ -81,6 +89,55 @@ def test_items_with_the_same_title_are_all_kept(run, tmp_path):
     wait_for(download)
     assert [path.name for path in download.files] == ["clip.mp4", "clip (2).mp4"]
     assert (tmp_path / "clip (2).mp4").read_text() == "second"
+
+
+@pytest.fixture
+def playlist(monkeypatch):
+    videos = [
+        {"url": f"https://example.com/{name}", "title": name} for name in ("one", "broken", "three")
+    ]
+    monkeypatch.setattr(youtube, "is_list", lambda url: "list" in url)
+    monkeypatch.setattr(youtube, "read_list", lambda url, options: ("My: list", videos))
+    return videos
+
+
+def test_playlist_reports_what_is_missing_and_retries_only_that(run, tmp_path, playlist):
+    queue, download = run("https://example.com/list")
+    wait_for(download)
+    assert download.state == "done"
+    assert download.stage == "Saved 2 of 3, 1 couldn't be saved"
+    assert download.missed() == ["broken: Video unavailable"]
+
+    download.items[1].url = "https://example.com/fixed"
+    queue.retry(download.id)
+    wait_for(download)
+    assert download.stage == "Saved 1 of 1"
+    assert download.missed() == []
+    assert len(list(tmp_path.iterdir())) == 3
+
+
+def test_playlist_skips_what_is_already_there(run, tmp_path, playlist):
+    (tmp_path / "one.mp4").write_text("old")
+    _, download = run("https://example.com/list")
+    wait_for(download)
+    assert download.stage == "Saved 1 of 3, 1 already there, 1 couldn't be saved"
+    assert (tmp_path / "one.mp4").read_text() == "old"
+
+
+def test_playlist_can_get_its_own_folder(run, tmp_path, playlist):
+    _, download = run("https://example.com/list", own_folder=True)
+    wait_for(download)
+    assert download.folder.parent == tmp_path
+    assert len(list(download.folder.iterdir())) == 2
+
+
+def test_failed_downloads_can_be_retried(run, tmp_path):
+    queue, download = run("https://example.com/broken")
+    wait_for(download)
+    download.items[0].url = "https://example.com/ok"
+    queue.retry(download.id)
+    wait_for(download)
+    assert (download.state, download.stage) == ("done", "Saved")
 
 
 def test_failure_is_explained_and_cleaned_up(run, tmp_path):

@@ -4,7 +4,7 @@ import pytest
 
 from tapedeck import settings
 from tapedeck.places import Place
-from tapedeck.settings import DEFAULT_FILENAME, Settings, filename_problem
+from tapedeck.settings import DEFAULT_FILENAME, Preset, Settings, filename_problem
 
 
 @pytest.fixture(autouse=True)
@@ -24,6 +24,7 @@ def test_settings_survive_a_round_trip():
         accent="#336699",
         places=[Place("Music", "/music"), Place("Latest", "/projects", newest=True)],
         place=1,
+        presets=[Preset("Songs", "audio", "mp3", 320, Place("Music", "/music"))],
         ytdlp={"ratelimit": 500_000},
     )
     settings.save(saved)
@@ -80,3 +81,11 @@ def test_browser_sign_in_is_opt_in():
     assert Settings.from_dict({"sign_in_from": "netscape"}).ytdlp_options() == {}
     chosen = Settings.from_dict({"sign_in_from": "firefox", "ytdlp": {"ratelimit": 5}})
     assert chosen.ytdlp_options() == {"cookiesfrombrowser": ("firefox",), "ratelimit": 5}
+
+
+def test_presets_that_make_no_sense_are_dropped():
+    good = {"name": "Phone", "kind": "video", "format": "mp4", "quality": 720}
+    bad = {"name": "Odd", "kind": "audio", "format": "mp4"}
+    assert Settings.from_dict({"presets": [good, bad]}).presets == [
+        Preset("Phone", "video", "mp4", 720)
+    ]

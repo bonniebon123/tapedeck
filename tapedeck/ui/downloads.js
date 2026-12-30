@@ -1,4 +1,4 @@
-import { $ } from "./dom.js";
+import { $, element } from "./dom.js";
 
 const REFRESH_EVERY = 400;
 
@@ -26,6 +26,8 @@ export async function watchDownloads() {
 const isActive = ({ state }) => state === "queued" || state === "working";
 
 function render(downloads) {
+  const running = downloads.filter(isActive).length;
+  $("tab-download").textContent = running ? `Download (${running})` : "Download";
   $("downloads").hidden = downloads.length === 0;
   $("clear-finished").disabled = downloads.every(isActive);
 
@@ -55,7 +57,7 @@ function renderRow(row, download) {
   row.querySelector(".item-status").textContent = describe(download);
 
   const button = row.querySelector(".item-action");
-  button.hidden = !active && download.state !== "done";
+  button.hidden = !active && !download.saved;
   button.textContent = active ? "Cancel" : "Show";
   button.ariaLabel = `${button.textContent} ${download.title}`;
   button.onclick = async () => {
@@ -63,13 +65,32 @@ function renderRow(row, download) {
     await api.cancel(download.id);
     return watchDownloads();
   };
+
+  const retry = row.querySelector(".item-retry");
+  retry.hidden = active || (download.state === "done" && !download.missed.length);
+  retry.ariaLabel = `Retry ${download.title}`;
+  retry.onclick = async () => {
+    await api.retry(download.id);
+    return watchDownloads();
+  };
+
+  const missed = row.querySelector(".item-missed");
+  missed.hidden = !download.missed.length;
+  if (!missed.hidden && missed.dataset.names !== download.missed.join("\n")) {
+    missed.dataset.names = download.missed.join("\n");
+    missed.querySelector("summary").textContent = `${download.missed.length} not saved`;
+    missed.querySelector("ul").replaceChildren(
+      ...download.missed.map((name) => element("li", { textContent: name })),
+    );
+  }
 }
 
 function describe({ state, stage, percent, speed, eta, format, folder }) {
-  if (state === "done") return `${stage} to ${folder}`;
+  if (state === "done") return `${stage} · ${folder}`;
   if (state !== "working") return stage;
   return [
-    `${stage}${stage.startsWith("Downloading") ? ` ${Math.floor(percent)}%` : ""}`,
+    stage,
+    stage.startsWith("Downloading") && `${Math.floor(percent)}%`,
     format.toUpperCase(),
     speed && `${(speed / 1e6).toFixed(1)} MB/s`,
     eta && `${formatEta(eta)} left`,

@@ -10,7 +10,13 @@ music from Spotify links. Paste a link, pick a format and quality, and choose wh
 - **Audio** as MP3, M4A, Opus, OGG, FLAC or WAV, up to the best quality available
 - **Places** to save to, including "the most recent folder inside this one", which is
   worked out again for every download
-- Playlists, several downloads at once, cover art and chapters
+- **Search** YouTube for videos, music and playlists without leaving the app
+- **Presets** for the combinations you use a lot, such as MP3 at 320 kbps into Music
+- **History** of what you saved, with a warning before you get the same thing twice. You can
+  turn it off
+- Whole playlists, four items at a time, with a retry for just the ones that failed
+- Links can be pasted or dragged in from a browser
+- Cover art, tags and chapters
 
 ## Sites
 
@@ -19,13 +25,20 @@ music from Spotify links. Paste a link, pick a format and quality, and choose wh
 | YouTube | Videos, Shorts, playlists and channels |
 | TikTok | Videos, without the watermark when TikTok offers that |
 | Instagram | Reels and videos in public posts. Some posts need an account, see below |
-| Spotify | Songs, albums and playlists, as audio found on YouTube |
+| Spotify | Songs, albums, playlists and artists' top songs, as audio found on YouTube |
 
 **Spotify's own audio is copy-protected, and Tapedeck doesn't download it.** It reads the song
-list from the link, finds each song on YouTube by title, artist and length, and adds
-Spotify's titles, artists and cover. Songs without a close match are skipped. Check anything
-important, since a match can still be a different version. Only public links work, and only
-the first 100 songs of a playlist can be read.
+list from the link, finds each song on YouTube Music or YouTube by title, artist, album and
+length, and adds Spotify's titles, artists and cover.
+
+Choose **Check songs** before downloading to see every match. It marks the doubtful ones, and
+you can listen, pick another version or leave a song out. Songs without a good match are
+skipped unless you pick one. A match can still be a different version, so check anything
+important.
+
+Spotify links show only the first 100 songs of a playlist, and nothing from private ones. To
+get past both, select the songs in the Spotify desktop app (Ctrl+A for all), press Ctrl+C,
+and paste into Tapedeck. Liked Songs work this way too.
 
 **When a post needs an account,** choose your browser under Settings, Sign-in. Tapedeck then
 uses the sign-ins from that browser. On Windows this works reliably with Firefox only. It's
@@ -36,16 +49,10 @@ work too.
 
 ## Install
 
-Tapedeck needs [ffmpeg](https://ffmpeg.org/download.html). On Windows, that's one command:
-
-```
-winget install ffmpeg
-```
-
 ### Windows
 
 Download `Tapedeck.exe` from the [latest release](../../releases/latest) and double-click it.
-It's a single file you can keep anywhere. It isn't signed, so Windows may say it protected
+It's a single file you can keep anywhere, with everything it needs inside. It isn't signed, so Windows may say it protected
 your PC. Choose **More info**, then **Run anyway**.
 
 To build it yourself, install [Python](https://www.python.org/downloads/) 3.11 or newer,
@@ -54,7 +61,7 @@ download or clone this repository, and double-click `build.bat`. It makes
 
 ### macOS and Linux
 
-With Python 3.11 or newer:
+With Python 3.11 or newer and [ffmpeg](https://ffmpeg.org/download.html):
 
 ```
 python3 -m venv .venv
@@ -69,12 +76,9 @@ Tapedeck is developed on Windows, so reports from other systems are welcome.
 ### When downloads stop working
 
 These sites change often, and yt-dlp keeps up with them. Updating usually fixes things.
-On Windows, get the newest release, or run `build.bat` again for an exe with the latest
-yt-dlp. Elsewhere:
-
-```
-.venv/bin/pip install -U "yt-dlp[default,deno,curl-cffi]"
-```
+Tapedeck checks for a new yt-dlp when it starts and offers to install it. You can also do it
+under **Settings**, and turn the check off there. The update goes in the config folder. If it
+doesn't load, Tapedeck goes back to the version it came with.
 
 ## Make it yours
 
@@ -115,11 +119,15 @@ File names follow yt-dlp's
 | --- | --- |
 | `tapedeck/app.py` | The window and the functions the page can call |
 | `tapedeck/downloads.py` | Looking up links and the download queue |
+| `tapedeck/youtube.py` | Searching YouTube and reading playlists |
 | `tapedeck/formats.py` | Every format and its yt-dlp options. Add new ones here |
-| `tapedeck/spotify.py` | Reading Spotify links and matching songs on YouTube |
+| `tapedeck/spotify.py` | Reading Spotify links and tagging songs |
+| `tapedeck/matching.py` | Finding Spotify songs on YouTube and judging the matches |
 | `tapedeck/places.py` | Folders and finding the most recent one |
-| `tapedeck/settings.py` | Loading, checking and saving settings |
-| `Tapedeck.spec` | How the Windows exe is put together |
+| `tapedeck/settings.py` | Loading, checking and saving settings and presets |
+| `tapedeck/history.py` | The list of past downloads |
+| `tapedeck/updates.py` | Updating yt-dlp from inside the app |
+| `Tapedeck.spec`, `tools/get_ffmpeg.py` | How the Windows exe is put together |
 | `tapedeck/ui/` | The interface, in plain HTML, CSS and JavaScript with no build step |
 
 To run the checks:
@@ -132,5 +140,9 @@ pytest
 
 ## License
 
-[MIT](LICENSE). Only download what you have the right to, and respect each site's terms and
+Tapedeck's code is under the [MIT license](LICENSE). The Windows exe also contains ffmpeg,
+Mutagen and other projects under [their own licenses](tapedeck/licenses/third-party.txt), so
+the exe as a whole follows the GPL, version 3.
+
+Only download what you have the right to, and respect each site's terms and
 the people who make things.
