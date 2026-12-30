@@ -21,7 +21,7 @@ def test_settings_survive_a_round_trip():
     saved = Settings(
         kind="audio",
         audio_format="flac",
-        accent="#336699",
+        volume=35,
         places=[Place("Music", "/music"), Place("Latest", "/projects", newest=True)],
         place=1,
         presets=[Preset("Songs", "audio", "mp3", 320, Place("Music", "/music"))],
@@ -37,7 +37,7 @@ def test_bad_values_fall_back_one_by_one():
             "kind": "hologram",
             "video_format": "mkv",
             "parallel": 500,
-            "accent": "red; }",
+            "volume": -5,
             "embed_metadata": "yes",
             "places": [{"name": "No path"}, "nonsense", {"path": "/ok"}],
             "place": 7,
@@ -46,7 +46,7 @@ def test_bad_values_fall_back_one_by_one():
     assert loaded.kind == "video"
     assert loaded.video_format == "mkv"
     assert loaded.parallel == 8
-    assert loaded.accent == ""
+    assert loaded.volume == 0
     assert loaded.embed_metadata is True
     assert loaded.places == [Place("ok", "/ok")]
     assert loaded.place == 0

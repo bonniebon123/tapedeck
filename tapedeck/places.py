@@ -36,7 +36,7 @@ class Place:
     def resolve(self) -> Path:
         folder = Path(self.path).expanduser()
         if not folder.is_dir():
-            raise PlaceError(f"{folder} doesn't exist.")
+            raise PlaceError(f"{folder} doesn't exist")
         return newest_subfolder(folder, self.sort_by) if self.newest else folder
 
 
@@ -58,7 +58,7 @@ def newest_subfolder(parent: Path, sort_by: str = "modified") -> Path:
         raise PlaceError(f"Can't read {parent}.") from error
 
     if newest is None:
-        raise PlaceError(f"There are no folders in {parent} yet.")
+        raise PlaceError(f"{parent} has no folders in it")
     return newest
 
 

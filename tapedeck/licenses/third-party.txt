@@ -30,6 +30,9 @@ pywebview    BSD 3-Clause
 Python    PSF License
     https://www.python.org
 
+Inno Setup, in the installer    Inno Setup License
+    https://jrsoftware.org/files/is/license.txt
+
 Also included: Brotli (MIT), certifi (MPL 2.0), charset-normalizer (MIT),
 curl_cffi (MIT), idna (BSD), PyCryptodome (BSD and public domain),
 Python.NET (MIT), Requests (Apache 2.0), urllib3 (MIT), websockets (BSD), and

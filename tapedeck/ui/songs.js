@@ -2,7 +2,7 @@ import { formatDuration } from "./choices.js";
 import { $, element, fillSelect, showError } from "./dom.js";
 
 const REFRESH_EVERY = 400;
-const FITS = { sure: "Good match", check: "Worth a check", poor: "No good match" };
+const FITS = { sure: "Good match", check: "Might be wrong", poor: "No match" };
 
 let api;
 let songs = [];
@@ -41,7 +41,7 @@ export async function loadSongs(url) {
     if (mine !== reading) return;
     songs = found;
     $("check-songs-line").hidden = false;
-    $("check-songs").textContent = songs.length === 1 ? "Check the match" : `Check ${songs.length} songs`;
+    $("check-songs").textContent = songs.length === 1 ? "Check match" : `Check ${songs.length} songs`;
     describe();
     while (mine === reading && Object.keys(matches).length < songs.length) {
       const known = Object.keys(matches).length;
@@ -67,10 +67,10 @@ function describe() {
   const doubtful = songs.filter((song) => ["check", "poor"].includes(fitOf(song))).length;
   const left = songs.filter(({ id }) => picks[id] === null).length;
   const text = [
-    found < unique ? `Matching, ${found} of ${unique}` : "All matched",
-    doubtful && `${doubtful} to look at`,
-    left && `${left} left out`,
-  ].filter(Boolean).join(" · ");
+    found < unique ? `Matching ${found}/${unique}` : "Done matching",
+    doubtful && `${doubtful} might be wrong`,
+    left && `${left} skipped`,
+  ].filter(Boolean).join(", ");
   $("check-songs-status").textContent = text;
   $("songs-summary").textContent = text;
 }
@@ -105,10 +105,10 @@ function renderSong(song) {
   });
   const status = element("span", {
     className: fit ? `fit-${fit}` : "",
-    textContent: fit ? FITS[fit] : "Looking…",
+    textContent: fit ? FITS[fit] : "Matching...",
   });
   const details = element(
-    "p", { className: "muted" }, `${formatDuration(song.seconds)} · `, status,
+    "p", { className: "muted" }, `${formatDuration(song.seconds)}, `, status,
   );
   const body = element("div", {}, element("p", { textContent: song.name }), details);
   const listen = element("button", {
@@ -123,9 +123,9 @@ function renderSong(song) {
     const select = element("select", { ariaLabel: `Video for ${song.name}` });
     const videos = options.map(({ url, title, by, seconds }) => ({
       value: url,
-      label: `${title} – ${by} · ${formatDuration(seconds)}`,
+      label: `${title} - ${by} (${formatDuration(seconds)})`,
     }));
-    fillSelect(select, suggested ? videos : [{ value: "", label: "Choose a video" }, ...videos], chosen);
+    fillSelect(select, suggested ? videos : [{ value: "", label: "Pick a video" }, ...videos], chosen);
     select.addEventListener("change", () => {
       if (select.value) picks[song.id] = select.value;
       else delete picks[song.id];

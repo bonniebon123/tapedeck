@@ -1,6 +1,7 @@
 import { describeChoice, formatDate } from "./choices.js";
 import { $, element, showError } from "./dom.js";
 import { watchDownloads } from "./downloads.js";
+import { playButton, refreshOverview } from "./overview.js";
 import { onTab, showTab } from "./tabs.js";
 
 let app;
@@ -22,7 +23,7 @@ export function setUpHistory(application) {
       return;
     }
     button.dataset.sure = "yes";
-    button.textContent = "Really clear it?";
+    button.textContent = "Are you sure?";
   });
   onTab("history", () => attempt(render));
 }
@@ -39,12 +40,13 @@ async function attempt(action) {
 async function render() {
   const entries = await app.api.history();
   const on = app.settings.history;
+  refreshOverview();
   $("history-on").checked = on;
   $("history-clear").disabled = entries.length === 0;
   $("history-clear").textContent = "Clear history";
   delete $("history-clear").dataset.sure;
   $("history-empty").hidden = entries.length > 0;
-  $("history-empty").textContent = on ? "Nothing downloaded yet." : "History is off.";
+  $("history-empty").textContent = on ? "No downloads yet" : "History is off";
   $("history-list").replaceChildren(...entries.map(renderEntry));
 }
 
@@ -57,9 +59,10 @@ function renderEntry(entry) {
     onclick: () => attempt(onclick),
   });
   const amount = entry.files.length > 1 && `${entry.files.length} files`;
-  const details = [formatDate(entry.when), describeChoice(entry), amount].filter(Boolean).join(" · ");
+  const details = [formatDate(entry.when), describeChoice(entry), amount].filter(Boolean).join(", ");
   return element(
-    "li", {},
+    "li", { className: "with-picture" },
+    playButton(entry),
     element(
       "div", {},
       element("p", { className: "item-title", textContent: entry.title }),

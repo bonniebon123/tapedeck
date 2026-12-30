@@ -54,12 +54,12 @@ def test_private_playlists_get_a_way_out(monkeypatch):
         raise SpotifyError("nothing")
 
     monkeypatch.setattr(spotify, "_page_data", nothing)
-    with pytest.raises(SpotifyError, match="press Ctrl"):
+    with pytest.raises(SpotifyError, match="Ctrl\\+C"):
         spotify.read(f"https://open.spotify.com/playlist/{FIRST}")
 
 
 def test_other_spotify_links_are_explained():
-    with pytest.raises(SpotifyError, match="songs, albums, playlists and artists"):
+    with pytest.raises(SpotifyError, match="song, album, playlist and artist"):
         spotify.read("https://open.spotify.com/show/6sFIWsNpZYqfjUpaCgueju")
 
 

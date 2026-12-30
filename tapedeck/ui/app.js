@@ -1,16 +1,22 @@
 import { catalog, fillQuality, formatDate, formatDuration, formatOptions } from "./choices.js";
+import { setUpCustomize } from "./customize.js";
 import { $, fillSelect, fillSwitch, showError } from "./dom.js";
 import { setUpDownloads, watchDownloads } from "./downloads.js";
 import { setUpDrop } from "./drop.js";
+import { setUpEditing } from "./edit.js";
 import { setUpHistory } from "./history.js";
+import { drawIcons } from "./icons.js";
+import { isOldUi, setUpLook, useOldUi } from "./look.js";
+import { refreshOverview, setUpOverview } from "./overview.js";
 import { setUpPlaceDialog } from "./places.js";
+import { setUpPlayer } from "./player.js";
 import { setUpPresets } from "./presets.js";
 import { setUpSearch } from "./search.js";
 import { setUpSettings } from "./settings.js";
 import { forgetSongs, loadSongs, pickedSongs, setUpSongs } from "./songs.js";
 import { setUpTabs, showTab } from "./tabs.js";
-import { applyTheme } from "./theme.js";
 import { setUpUpdates } from "./updates.js";
+import { setMini, setUpWindow } from "./window.js";
 
 const LOOKUP_DELAY = 400;
 
@@ -28,8 +34,10 @@ const app = {
   update: updateSettings,
   choice: () => choiceFor(settings.kind),
   openLink,
+  takeLink,
   async download(url, title) {
-    await api.download(url, title, app.choice(), currentPlace());
+    const kind = isSpotify(url) ? "audio" : settings.kind;
+    await api.download(url, title, choiceFor(kind), currentPlace());
     watchDownloads();
   },
 };
@@ -44,6 +52,8 @@ async function start() {
     bitrates: data.bitrates,
   });
 
+  drawIcons();
+  setUpLook(api, data);
   $("user-theme").textContent = data.theme;
   $("ffmpeg-missing").hidden = data.ffmpeg;
   $("versions").textContent = `Tapedeck ${data.version}, yt-dlp ${data.ytdlp}`;
@@ -51,23 +61,38 @@ async function start() {
   const store = { get: () => settings, update: updateSettings };
   setUpPlaceDialog(api, store);
   setUpSettings(api, store);
+  setUpPlayer(app);
+  setUpOverview(app);
   setUpDownloads(api);
+  setUpCustomize(app, data);
+  setUpEditing();
+  setUpWindow(app, data);
   setUpSongs(app);
   setUpSearch(app);
   setUpPresets(app);
   setUpHistory(app);
   setUpUpdates(app);
   setUpTabs();
-  setUpDrop((link) => {
-    showTab("download");
-    openLink(link);
-  });
+  setUpDrop(takeLink);
 
   $("url").addEventListener("input", onLinkChanged);
   $("quality").addEventListener("change", () =>
     remember({ [`${currentKind()}_quality`]: Number($("quality").value) }),
   );
-  $("place").addEventListener("change", () => remember({ place: Number($("place").value) }));
+  $("place").addEventListener("change", () => {
+    remember({ place: Number($("place").value) });
+    refreshOverview();
+  });
+  $("paste").addEventListener("click", paste);
+  $("open-folder").addEventListener("click", async () => {
+    showError($("download-error"), null);
+    try {
+      await api.open_place(currentPlace());
+    } catch (error) {
+      showTab("download");
+      showError($("download-error"), error);
+    }
+  });
   $("form").addEventListener("submit", onDownload);
   // The most recent folder may have changed while the window was in the background.
   window.addEventListener("focus", showPlacePath);
@@ -78,6 +103,10 @@ async function start() {
 
 async function updateSettings(changes) {
   settings = await api.save_settings({ ...settings, ...changes });
+  if (settings.old_ui !== isOldUi()) {
+    useOldUi(settings.old_ui);
+    showTab("download");
+  }
   render();
 }
 
@@ -98,7 +127,6 @@ function choiceFor(kind) {
 function render() {
   const { kind, format, quality } = choiceFor(currentKind());
 
-  applyTheme(settings);
   fillSwitch(
     $("kinds"), "kind",
     [{ value: "video", label: "Video" }, { value: "audio", label: "Audio" }]
@@ -143,6 +171,21 @@ async function showPlacePath() {
   line.classList.toggle("error", failed);
 }
 
+/** Show a link that came from outside the page, wherever the user is. */
+async function takeLink(url) {
+  await setMini(false);
+  showTab("download");
+  openLink(url);
+}
+
+async function paste() {
+  const text = (await api.clipboard()).trim();
+  if (text) openLink(text.replace(/\s+/g, " "));
+  $("url").focus();
+}
+
+const isSpotify = (url) => /^(https?:\/\/[\w.-]*spotify\.|spotify:)/i.test(url);
+
 function openLink(url) {
   $("url").value = url;
   onLinkChanged();
@@ -154,7 +197,7 @@ function onLinkChanged() {
   showError($("url-error"), null);
   showError($("download-error"), null);
   const url = $("url").value.trim();
-  audioOnly = /^(https?:\/\/[\w.-]*spotify\.|spotify:)/i.test(url);
+  audioOnly = isSpotify(url);
   forgetSongs();
   setVideo(null);
   if (/^(https?:\/\/\S+\.\S+|spotify:\w+:\w+)/i.test(url)) {
@@ -166,7 +209,7 @@ function onLinkChanged() {
 async function lookUp(url, number) {
   $("preview").hidden = false;
   $("preview-image").style.visibility = "hidden";
-  $("preview-title").textContent = "Looking up the link…";
+  $("preview-title").textContent = "Loading...";
   $("preview-details").textContent = "";
   try {
     const found = await api.look_up(url);
@@ -184,14 +227,14 @@ function setVideo(found) {
   video = found;
   $("preview").hidden = !video;
   if (video) {
-    const length = video.live ? "Live now" : formatDuration(video.duration);
+    const length = video.live ? "Live" : formatDuration(video.duration);
     const amount = video.count === null ? length : `${video.count} ${video.unit ?? "videos"}`;
     $("preview-title").textContent = video.title;
-    $("preview-details").textContent = [video.channel, amount].filter(Boolean).join(" · ");
+    $("preview-details").textContent = [video.channel, amount].filter(Boolean).join(", ");
     $("preview-image").style.visibility = video.thumbnail ? "visible" : "hidden";
     if (video.thumbnail) $("preview-image").src = video.thumbnail;
   }
-  const before = video?.last_time && `You downloaded this on ${formatDate(video.last_time)}.`;
+  const before = video?.last_time && `You already downloaded this (${formatDate(video.last_time)}).`;
   const note = [before, video?.note].filter(Boolean).join(" ");
   $("preview-note").textContent = note;
   $("preview-note").hidden = !note;

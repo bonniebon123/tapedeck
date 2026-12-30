@@ -31,7 +31,7 @@ export function setUpSearch(application) {
   });
   onTab("search", () => {
     const place = app.settings.places[app.settings.place];
-    $("search-choice").textContent = `Downloads as ${describeChoice(app.choice())} to ${place.name}.`;
+    $("search-choice").textContent = `Saves as ${describeChoice(app.choice())} to ${place.name}`;
     $("search-text").focus();
   });
 }
@@ -43,11 +43,11 @@ async function search(count) {
   showError($("search-error"), null);
   $("search-more").hidden = !more;
   $("search-more").disabled = true;
-  status(more ? "" : "Searching…");
+  status(more ? "" : "Searching...");
   try {
     const results = await app.api.search(query, kind, count);
     if (mine !== searchNumber) return;
-    status(results.length ? "" : `Nothing found for “${query}”.`);
+    status(results.length ? "" : "No results");
     // Adding only the new rows keeps "Added" labels and the scroll position.
     const known = more ? $("search-results").childElementCount : 0;
     $("search-results").append(...results.slice(known).map(renderResult));
@@ -71,15 +71,15 @@ function renderResult(result) {
     type: "button",
     className: "link item-title",
     textContent: result.title,
-    title: "Open in Download",
+    title: "Show on the download tab",
     onclick: () => {
       showTab("download");
       app.openLink(result.url);
     },
   });
   const views = result.views && `${Intl.NumberFormat(undefined, { notation: "compact" }).format(result.views)} views`;
-  const length = result.live ? "Live now" : formatDuration(result.seconds);
-  const details = [result.by, length, views].filter(Boolean).join(" · ");
+  const length = result.live ? "Live" : formatDuration(result.seconds);
+  const details = [result.by, length, views].filter(Boolean).join(", ");
   const button = element("button", {
     type: "button",
     textContent: "Download",

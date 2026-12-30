@@ -1,11 +1,13 @@
 @echo off
-rem Builds dist\Tapedeck.exe with the latest yt-dlp and ffmpeg inside. Needs Python 3.11 or newer.
+rem Builds dist\Tapedeck, an installer and a zip, with the latest yt-dlp and ffmpeg inside.
+rem Needs Python 3.11 or newer.
 cd /d "%~dp0"
 if not exist .venv\Scripts\python.exe python -m venv .venv || goto failed
 .venv\Scripts\python -m pip install --quiet --disable-pip-version-check --upgrade --upgrade-strategy eager -e .[build] || goto failed
-.venv\Scripts\python tools\get_ffmpeg.py || goto failed
+.venv\Scripts\python tools\get_tools.py || goto failed
 .venv\Scripts\python -m PyInstaller --noconfirm --log-level WARN Tapedeck.spec || goto failed
-echo Done: %cd%\dist\Tapedeck.exe
+.venv\Scripts\python tools\package.py || goto failed
+echo Done. The app is %cd%\dist\Tapedeck\Tapedeck.exe
 exit /b
 
 :failed

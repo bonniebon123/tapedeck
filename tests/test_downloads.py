@@ -105,7 +105,7 @@ def test_playlist_reports_what_is_missing_and_retries_only_that(run, tmp_path, p
     queue, download = run("https://example.com/list")
     wait_for(download)
     assert download.state == "done"
-    assert download.stage == "Saved 2 of 3, 1 couldn't be saved"
+    assert download.stage == "Saved 2 of 3, 1 failed"
     assert download.missed() == ["broken: Video unavailable"]
 
     download.items[1].url = "https://example.com/fixed"
@@ -120,7 +120,7 @@ def test_playlist_skips_what_is_already_there(run, tmp_path, playlist):
     (tmp_path / "one.mp4").write_text("old")
     _, download = run("https://example.com/list")
     wait_for(download)
-    assert download.stage == "Saved 1 of 3, 1 already there, 1 couldn't be saved"
+    assert download.stage == "Saved 1 of 3, 1 already downloaded, 1 failed"
     assert (tmp_path / "one.mp4").read_text() == "old"
 
 
@@ -167,13 +167,13 @@ def test_free_name_counts_up(tmp_path):
 def test_errors_lose_their_prefixes():
     raw = "\x1b[0;31mERROR:\x1b[0m [youtube] dQw4: Private video; please report this issue on"
     assert readable_error(raw) == "Private video"
-    assert readable_error("") == "The download failed."
+    assert readable_error("") == "Download failed"
 
 
 def test_sign_in_errors_point_to_the_setting():
     raw = "ERROR: [Instagram] abc: login required. Use --cookies-from-browser or --cookies for it"
     assert readable_error(raw) == (
-        "login required. Try choosing your browser under Settings, Sign-in."
+        "login required. Try picking your browser under Cookies in the settings."
     )
 
 

@@ -19,6 +19,7 @@ from yt_dlp.utils import DownloadCancelled, DownloadError, sanitize_filename
 from tapedeck import spotify, youtube
 from tapedeck.formats import Choice, Extras, ytdlp_options
 from tapedeck.matching import Matcher
+from tapedeck.media import kind_of
 
 log = logging.getLogger(__name__)
 
@@ -74,12 +75,12 @@ def readable_error(message: str) -> str:
         r"(?i)(?:[.,;]?\s+If it is not, then)?[.,;]?\s+use --cookies", message, maxsplit=1
     )
     if advice:
-        message += ". Try choosing your browser under Settings, Sign-in."
+        message += ". Try picking your browser under Cookies in the settings."
     if "unable to obtain file audio codec" in message:
-        message = "This video has no sound."
+        message = "This video has no sound"
     if message.startswith("Requested format is not available"):
-        message = "This link doesn't have what you picked. It may have no sound, or no video."
-    return message.strip() or "The download failed."
+        message = "That format isn't available for this link"
+    return message.strip() or "Download failed"
 
 
 def look_up(url: str, extra_options: dict | None = None) -> dict:
@@ -108,9 +109,11 @@ def look_up(url: str, extra_options: dict | None = None) -> dict:
 
 def describe_spotify(listing: spotify.Listing) -> dict:
     single = listing.kind == "track"
-    note = "Spotify's own audio is protected, so Tapedeck finds the same music on YouTube."
+    note = "Spotify songs get downloaded from YouTube."
     if listing.kind == "playlist" and len(listing.songs) >= spotify.MOST_SONGS:
-        note += f" Links only show the first {spotify.MOST_SONGS} songs. {spotify.COPY_TIP}"
+        note += (
+            f" Only the first {spotify.MOST_SONGS} songs show up from a link. {spotify.COPY_TIP}"
+        )
     return {
         "title": listing.title,
         "channel": listing.by,
@@ -213,6 +216,7 @@ class Download:
             "speed": self.speed,
             "eta": self.eta,
             "saved": len(self.files),
+            "playable": any(kind_of(path) in ("video", "audio") for path in self.files),
             "missed": [] if self.active else self.missed(),
         }
 
@@ -223,9 +227,11 @@ class DownloadQueue:
         parallel: int = 2,
         matcher: Matcher | None = None,
         on_saved: Callable[[Download], None] | None = None,
+        on_finished: Callable[[Download], None] | None = None,
     ):
         self._matcher = matcher or Matcher()
         self._on_saved = on_saved
+        self._on_finished = on_finished  # also called when it failed
         self._ids = count(1)
         self._downloads: dict[int, Download] = {}
         self._lock = threading.Lock()
@@ -297,11 +303,15 @@ class DownloadQueue:
             download.state = "failed"
         else:
             download.stage, download.percent = stage, 100
-            download.state = "done"
+            if download.title == download.url[:200] and download.files:
+                download.title = download.files[0].stem  # it was started before it had a name
             if self._on_saved and len(download.files) > before:
                 self._on_saved(download)
+            download.state = "done"
         finally:
             download.speed = download.eta = None
+            if self._on_finished and download.state in ("done", "failed"):
+                self._on_finished(download)
 
     def _fetch(self, download: Download) -> str:
         """Fetch everything the link stands for. Returns a summary."""
@@ -316,7 +326,7 @@ class DownloadQueue:
             item.saved = True
         wanted = [item for item in items if not item.saved]
         if not wanted:
-            return "Everything was already there"
+            return "Already downloaded"
 
         # Files are finished in a scratch folder and moved out one by one, so a
         # cancelled or failed download leaves no half-finished files behind.
@@ -341,12 +351,12 @@ class DownloadQueue:
         if not saved and not already:
             raise DownloadError(errors[0] if errors else "")
         if not download.many:
-            return "Saved, but some items were skipped" if errors else "Saved"
+            return "Saved, some items were skipped" if errors else "Saved"
         summary = [f"Saved {saved} of {len(items)}"]
         if already:
-            summary.append(f"{len(already)} already there")
+            summary.append(f"{len(already)} already downloaded")
         if saved < len(wanted):
-            summary.append(f"{len(wanted) - saved} couldn't be saved")
+            summary.append(f"{len(wanted) - saved} failed")
         return ", ".join(summary)
 
     def _read_items(self, download: Download) -> None:
@@ -380,7 +390,9 @@ class DownloadQueue:
             return
 
         if not items:
-            raise DownloadError("There's nothing to download at that link.")
+            raise DownloadError("Nothing to download at that link")
+        if download.title == url[:200]:
+            download.title = title  # it was started before the link had been read
         if several:
             for number, item in enumerate(items, 1):
                 item.details |= {
@@ -459,7 +471,7 @@ class DownloadQueue:
                 ydl.add_post_processor(tags, when="pre_process")
             failed = ydl.download([url])
         download.check_stopped()
-        return (output.last_error or "The download failed.") if failed or not item.saved else None
+        return (output.last_error or "Download failed") if failed or not item.saved else None
 
 
 class PlaylistTags(PostProcessor):

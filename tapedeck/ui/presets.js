@@ -21,7 +21,7 @@ function render() {
   $("presets-empty").hidden = presets.length > 0;
   $("preset-list").replaceChildren(
     ...presets.map((preset, index) => {
-      const place = preset.place ? ` to ${preset.place.name}` : "";
+      const place = preset.place ? `, ${preset.place.name}` : "";
       const action = (label, onclick, className = "quiet") => element("button", {
         type: "button", className, textContent: label, ariaLabel: `${label} ${preset.name}`, onclick,
       });
@@ -95,7 +95,7 @@ function openDialog(index) {
   const chosen = start.place ? places.findIndex((place) => samePlace(place, start.place)) : -1;
   fillSelect(
     $("preset-place"),
-    [{ value: -1, label: "Whatever is picked in Download" },
+    [{ value: -1, label: "Don't change" },
       ...places.map((place, position) => ({ value: position, label: place.name }))],
     chosen,
   );

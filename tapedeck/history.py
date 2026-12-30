@@ -18,6 +18,7 @@ class History:
     def __init__(self):
         self._lock = threading.Lock()
         self._path = config_dir() / "history.json"
+        self._pictures = config_dir() / "pictures"
         self._entries = self._load()
 
     def entries(self) -> list[dict]:
@@ -32,7 +33,12 @@ class History:
         """When this link was last downloaded."""
         return next((entry["when"] for entry in self.entries() if entry["url"] == url), None)
 
-    def add(self, *, url: str, title: str, choice: dict, folder: Path, files: list[Path]) -> None:
+    def picture(self, entry_id: str) -> Path:
+        """Where the small picture of an entry is, if it has one."""
+        return self._pictures / f"{entry_id}.jpg"
+
+    def add(self, *, url: str, title: str, choice: dict, folder: Path, files: list[Path]) -> str:
+        """Returns the id of the new entry."""
         entry = {
             "id": uuid.uuid4().hex,
             "when": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -43,16 +49,23 @@ class History:
             "files": [str(path) for path in files],
         }
         with self._lock:
-            self._entries = [*self._entries, entry][-MOST_ENTRIES:]
+            self._entries.append(entry)
+            for old in self._entries[:-MOST_ENTRIES]:
+                self.picture(old["id"]).unlink(missing_ok=True)
+            self._entries = self._entries[-MOST_ENTRIES:]
             self._save()
+        return entry["id"]
 
     def remove(self, entry_id: str) -> None:
         with self._lock:
             self._entries = [entry for entry in self._entries if entry["id"] != entry_id]
             self._save()
+            self.picture(Path(entry_id).name).unlink(missing_ok=True)
 
     def clear(self) -> None:
         with self._lock:
+            for entry in self._entries:
+                self.picture(entry["id"]).unlink(missing_ok=True)
             self._entries = []
             self._path.unlink(missing_ok=True)
 

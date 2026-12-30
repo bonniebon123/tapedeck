@@ -46,7 +46,7 @@ VIDEO = {
         prefer=("vcodec:h264", "acodec:aac"),
         reencode=True,
         encoder_args=("-crf", "18", "-pix_fmt", "yuv420p", "-b:a", "192k"),
-        note="Converted after downloading, so it takes longer.",
+        note="Has to convert, so this one's slower",
     ),
     "avi": VideoFormat(
         "AVI",
@@ -54,7 +54,7 @@ VIDEO = {
         reencode=True,
         encoder_args=("-q:v", "3", "-b:a", "192k"),
         thumbnail=False,
-        note="Converted after downloading, so it takes longer.",
+        note="Has to convert, so this one's slower",
     ),
 }
 
@@ -67,14 +67,14 @@ AUDIO = {
         "FLAC",
         "flac",
         lossless=True,
-        note="Lossless copy of the site's compressed audio.",
+        note="Won't sound better than Opus, the source is already compressed",
     ),
     "wav": AudioFormat(
         "WAV",
         "wav",
         lossless=True,
         thumbnail=False,
-        note="Lossless copy of the site's compressed audio.",
+        note="Won't sound better than Opus, the source is already compressed",
     ),
 }
 

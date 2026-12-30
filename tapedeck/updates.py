@@ -1,11 +1,12 @@
 """Keeping yt-dlp current without rebuilding or reinstalling the app.
 
-Newer versions are unpacked into the config folder and loaded from there at the
-next start. If one doesn't load, the version that came with the app is used.
+Newer versions are unpacked into the config folder and loaded from there after
+the next start. If one doesn't load, the version that came with the app is used.
 
 This runs before yt-dlp is imported, so nothing here may import it.
 """
 
+import contextlib
 import hashlib
 import importlib
 import io
@@ -16,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from importlib import metadata
 from pathlib import Path
@@ -23,6 +25,7 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 PACKAGES = ("yt_dlp", "yt_dlp_ejs")
+DAY = 24 * 60 * 60
 
 
 class UpdateError(Exception):
@@ -43,6 +46,14 @@ def bundled_version() -> str:
         return metadata.version("yt-dlp")
     except metadata.PackageNotFoundError:
         return "0"
+
+
+def current_version() -> str:
+    """The version in use, or about to be. Works without loading it."""
+    newest = max(
+        [bundled_version(), *(path.name for path in installed_versions())], key=version_key
+    )
+    return ".".join(part.zfill(2) for part in newest.split("."))  # as yt-dlp writes it
 
 
 def installed_versions() -> list[Path]:
@@ -73,8 +84,17 @@ def activate() -> None:
             shutil.rmtree(path, ignore_errors=True)
 
 
-def latest_version() -> str:
-    return _pypi("yt-dlp")["info"]["version"]
+def latest_version(at_most_daily: bool = False) -> str:
+    note = folder() / "latest.txt"
+    if at_most_daily:
+        with contextlib.suppress(OSError):
+            if 0 <= time.time() - note.stat().st_mtime < DAY:
+                return note.read_text("utf-8")
+    version = _pypi("yt-dlp")["info"]["version"]
+    with contextlib.suppress(OSError):
+        folder().mkdir(parents=True, exist_ok=True)
+        note.write_text(version, "utf-8")
+    return version
 
 
 def install() -> str:
@@ -112,7 +132,9 @@ def restart() -> None:
     frozen = getattr(sys, "frozen", False)
     command = [sys.executable] if frozen else [sys.executable, "-m", "tapedeck"]
     # Without this, a single-file app would reuse the files this copy is about to delete.
-    subprocess.Popen(command, env=os.environ | {"PYINSTALLER_RESET_ENVIRONMENT": "1"})
+    subprocess.Popen(
+        command, env=os.environ | {"PYINSTALLER_RESET_ENVIRONMENT": "1", "TAPEDECK_RESTART": "1"}
+    )
 
 
 def _pypi(package: str, version: str = "") -> dict:
@@ -123,10 +145,10 @@ def _pypi(package: str, version: str = "") -> dict:
 def _wheel(release: dict) -> bytes:
     file = next((f for f in release["urls"] if f["filename"].endswith("-none-any.whl")), None)
     if file is None:
-        raise UpdateError("That version can't be installed here.")
+        raise UpdateError("That version can't be installed here")
     content = _get(file["url"]).content
     if hashlib.sha256(content).hexdigest() != file["digests"]["sha256"]:
-        raise UpdateError("The download was damaged. Try again.")
+        raise UpdateError("The download got corrupted, try again")
     return content
 
 
@@ -137,5 +159,5 @@ def _get(url: str):
         response = requests.get(url, timeout=30)
         response.raise_for_status()
     except requests.RequestException as error:
-        raise UpdateError("Couldn't reach the update server.") from error
+        raise UpdateError("Couldn't check for updates") from error
     return response

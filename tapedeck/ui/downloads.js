@@ -1,10 +1,14 @@
 import { $, element } from "./dom.js";
+import { refreshOverview, showSpeed } from "./overview.js";
+import { play } from "./player.js";
+import { showMiniStatus } from "./window.js";
 
 const REFRESH_EVERY = 400;
 
 const rows = new Map(); // download id -> <li>
 let api;
 let timer = null;
+let wasRunning = false;
 
 export function setUpDownloads(bridge) {
   api = bridge;
@@ -27,8 +31,13 @@ const isActive = ({ state }) => state === "queued" || state === "working";
 
 function render(downloads) {
   const running = downloads.filter(isActive).length;
-  $("tab-download").textContent = running ? `Download (${running})` : "Download";
-  $("downloads").hidden = downloads.length === 0;
+  $("running").textContent = running;
+  $("running").hidden = !running;
+  $("downloads").classList.toggle("is-empty", downloads.length === 0);
+  showSpeed(downloads.reduce((sum, { speed }) => sum + (speed ?? 0), 0));
+  showMiniStatus(downloads);
+  if (wasRunning && !running) refreshOverview();
+  wasRunning = running > 0;
   $("clear-finished").disabled = downloads.every(isActive);
 
   const current = new Set(downloads.map(({ id }) => id));
@@ -66,6 +75,11 @@ function renderRow(row, download) {
     return watchDownloads();
   };
 
+  const player = row.querySelector(".item-play");
+  player.hidden = active || !download.playable;
+  player.ariaLabel = `Play ${download.title}`;
+  player.onclick = () => play("download", download.id);
+
   const retry = row.querySelector(".item-retry");
   retry.hidden = active || (download.state === "done" && !download.missed.length);
   retry.ariaLabel = `Retry ${download.title}`;
@@ -78,23 +92,21 @@ function renderRow(row, download) {
   missed.hidden = !download.missed.length;
   if (!missed.hidden && missed.dataset.names !== download.missed.join("\n")) {
     missed.dataset.names = download.missed.join("\n");
-    missed.querySelector("summary").textContent = `${download.missed.length} not saved`;
+    missed.querySelector("summary").textContent = `${download.missed.length} failed`;
     missed.querySelector("ul").replaceChildren(
       ...download.missed.map((name) => element("li", { textContent: name })),
     );
   }
 }
 
-function describe({ state, stage, percent, speed, eta, format, folder }) {
-  if (state === "done") return `${stage} · ${folder}`;
+function describe({ state, stage, percent, speed, eta, folder }) {
+  if (state === "done") return stage === "Saved" ? `Saved to ${folder}` : `${stage}, in ${folder}`;
   if (state !== "working") return stage;
   return [
-    stage,
-    stage.startsWith("Downloading") && `${Math.floor(percent)}%`,
-    format.toUpperCase(),
+    stage.startsWith("Downloading") ? `${stage} ${Math.floor(percent)}%` : stage,
     speed && `${(speed / 1e6).toFixed(1)} MB/s`,
     eta && `${formatEta(eta)} left`,
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(", ");
 }
 
 function formatEta(seconds) {

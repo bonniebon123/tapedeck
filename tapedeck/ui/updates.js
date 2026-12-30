@@ -7,7 +7,7 @@ export function setUpUpdates(app) {
   $("check-update").addEventListener("click", check);
   $("update-now").addEventListener("click", install);
   if (app.settings.check_updates) {
-    api.check_update()
+    api.check_update(true)
       .then(({ latest, newer }) => newer && offer(latest))
       .catch(() => {}); // being offline isn't worth a message at every start
   }
@@ -18,11 +18,11 @@ async function check() {
   if (button.dataset.next) return install();
 
   button.disabled = true;
-  say("Checking…");
+  say("Checking...");
   try {
     const { latest, newer } = await api.check_update();
     if (newer) offer(latest);
-    else say("You have the latest version.");
+    else say("Up to date");
   } catch (error) {
     say(error.message);
   }
@@ -30,7 +30,7 @@ async function check() {
 }
 
 function offer(version) {
-  next("install", `yt-dlp ${version} is available.`, "Update");
+  next("install", `yt-dlp ${version} is out`, "Update");
 }
 
 async function install() {
@@ -44,10 +44,10 @@ async function install() {
     return;
   }
   button.disabled = $("update-now").disabled = true;
-  say("Updating…");
+  say("Updating...");
   try {
     const version = await api.install_update();
-    next("restart", `yt-dlp ${version} is ready.`, "Restart Tapedeck");
+    next("restart", `yt-dlp ${version} installed`, "Restart");
   } catch (error) {
     say(error.message);
   }

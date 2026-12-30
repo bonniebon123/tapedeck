@@ -5,93 +5,149 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tapedeck</title>
   <link rel="stylesheet" href="style.css">
+  <style id="look-style"></style>
   <style id="user-theme"></style>
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <header>
-    <h1>Tapedeck</h1>
-    <nav role="tablist" aria-label="Sections">
-      <button type="button" role="tab" id="tab-download" aria-controls="page-download">Download</button>
-      <button type="button" role="tab" id="tab-search" aria-controls="page-search">Search</button>
-      <button type="button" role="tab" id="tab-presets" aria-controls="page-presets">Presets</button>
-      <button type="button" role="tab" id="tab-history" aria-controls="page-history">History</button>
-    </nav>
-    <button type="button" class="quiet" id="open-settings">Settings</button>
-  </header>
+  <div id="backdrop" aria-hidden="true"><div id="backdrop-media"></div><div id="backdrop-dim"></div></div>
 
+  <div id="app">
+    <header id="titlebar" data-drag>
+      <div class="zone tools" data-zone="titlebar-left"></div>
+      <span id="brand" data-text="brand">Tapedeck</span>
+      <div class="zone tools" data-zone="titlebar-right">
+        <button type="button" class="tool" data-item="settings" data-name="Settings button" id="open-settings"><span data-icon="gear"></span><span class="label" data-text="settings">Settings</span></button>
+        <button type="button" class="tool" data-item="mini" data-name="Mini mode button" id="go-mini"><span data-icon="mini"></span><span class="label" data-text="mini">Mini mode</span></button>
+        <button type="button" class="tool" data-item="pin" data-name="Pin button" id="pin" aria-pressed="false"><span data-icon="pin"></span><span class="label" data-text="pin">Pin on top</span></button>
+        <button type="button" class="tool window-tool" data-item="minimize" data-name="Minimize button" id="minimize"><span data-icon="minimize"></span><span class="label" data-text="minimize">Minimize</span></button>
+        <button type="button" class="tool window-tool" data-item="maximize" data-name="Maximize button" id="maximize"><span data-icon="maximize"></span><span class="label" data-text="maximize">Maximize</span></button>
+        <button type="button" class="tool window-tool" data-item="close" data-name="Close button" id="close"><span data-icon="close"></span><span class="label" data-text="close">Close</span></button>
+      </div>
+    </header>
+
+    <nav role="tablist" aria-label="Sections" class="zone" data-zone="tabs">
+      <button type="button" role="tab" id="tab-download" aria-controls="page-download" data-item="tab-download" data-name="Download tab"><span data-icon="download"></span><span class="label" data-text="tab-download">Download</span><span class="badge" id="running" hidden></span></button>
+      <button type="button" role="tab" id="tab-search" aria-controls="page-search" data-item="tab-search" data-name="Search tab"><span data-icon="search"></span><span class="label" data-text="tab-search">Search</span></button>
+      <button type="button" role="tab" id="tab-presets" aria-controls="page-presets" data-item="tab-presets" data-name="Presets tab"><span data-icon="bookmark"></span><span class="label" data-text="tab-presets">Presets</span></button>
+      <button type="button" role="tab" id="tab-history" aria-controls="page-history" data-item="tab-history" data-name="History tab"><span data-icon="clock"></span><span class="label" data-text="tab-history">History</span></button>
+      <button type="button" role="tab" id="tab-customize" aria-controls="page-customize" data-item="tab-customize" data-name="Customize tab"><span data-icon="brush"></span><span class="label" data-text="tab-customize">Customize</span></button>
+    </nav>
+
+    <div id="pages">
   <main id="page-download" role="tabpanel" aria-labelledby="tab-download">
     <p class="notice" id="update-notice" hidden>
       <span id="update-text"></span>
       <button type="button" class="link" id="update-now"></button>
     </p>
     <p class="notice" id="ffmpeg-missing" hidden>
-      ffmpeg wasn't found, so downloads can't be converted or joined.
-      On Windows, run <code>winget install ffmpeg</code>, then restart Tapedeck.
+      ffmpeg is missing, so most downloads won't work.
+      On Windows run <code>winget install ffmpeg</code>, then restart Tapedeck.
     </p>
+    <form id="form" autocomplete="off"></form>
 
-    <form id="form" autocomplete="off">
-      <input id="url" type="text" inputmode="url" spellcheck="false"
-             aria-label="Video link" placeholder="Paste or drop a YouTube, TikTok, Instagram or Spotify link">
-      <p class="error" id="url-error" role="alert" hidden></p>
+    <div class="columns">
+      <div class="zone stack" data-zone="main">
+        <section class="bare" data-item="heading" data-name="Heading">
+          <h1 data-text="title">Tapedeck</h1>
+        </section>
 
-      <div id="preview" hidden>
-        <img id="preview-image" alt="">
-        <div>
-          <p id="preview-title"></p>
-          <p class="muted" id="preview-details"></p>
-        </div>
-      </div>
-      <p class="muted" id="preview-note" hidden></p>
-      <p id="check-songs-line" hidden>
-        <button type="button" id="check-songs"></button>
-        <span class="muted" id="check-songs-status"></span>
-      </p>
-
-      <div class="row">
-        <span class="label" id="kind-label">Save as</span>
-        <div class="switch" id="kinds" role="radiogroup" aria-labelledby="kind-label"></div>
-      </div>
-      <div class="row">
-        <span class="label" id="format-label">Format</span>
-        <div>
-          <div class="switch" id="formats" role="radiogroup" aria-labelledby="format-label"></div>
-          <p class="muted" id="format-note" hidden></p>
-        </div>
-      </div>
-      <div class="row">
-        <label class="label" for="quality">Quality</label>
-        <select id="quality"></select>
-      </div>
-      <div class="row">
-        <label class="label" for="place">Save to</label>
-        <div>
+        <section class="panel" data-item="link" data-name="Link box">
           <div class="pair">
-            <select id="place"></select>
-            <button type="button" id="add-place">Add…</button>
+            <input id="url" form="form" type="text" inputmode="url" spellcheck="false" autocomplete="off"
+                   aria-label="Video link" data-text-placeholder="link-hint"
+                   placeholder="Paste a link">
+            <div class="zone tools" data-zone="link-buttons">
+              <button type="button" class="tool" data-item="paste" data-name="Paste button" id="paste"><span data-icon="clipboard"></span><span class="label" data-text="paste">Paste</span></button>
+            </div>
           </div>
-          <p class="muted path" id="place-path"></p>
-        </div>
+          <p class="error" id="url-error" role="alert" hidden></p>
+          <div id="preview" hidden>
+            <img id="preview-image" alt="">
+            <div>
+              <p id="preview-title"></p>
+              <p class="muted" id="preview-details"></p>
+            </div>
+          </div>
+          <p class="muted" id="preview-note" hidden></p>
+          <p id="check-songs-line" hidden>
+            <button type="button" id="check-songs"></button>
+            <span class="muted" id="check-songs-status"></span>
+          </p>
+        </section>
+
+        <section class="panel" data-item="options" data-name="Options">
+          <div class="zone rows" data-zone="options">
+            <div class="row" data-item="kind" data-name="Save as">
+              <span class="label" id="kind-label" data-text="kind">Save as</span>
+              <div class="switch" id="kinds" role="radiogroup" aria-labelledby="kind-label"></div>
+            </div>
+            <div class="row" data-item="format" data-name="Format">
+              <span class="label" id="format-label" data-text="format">Format</span>
+              <div>
+                <div class="switch" id="formats" role="radiogroup" aria-labelledby="format-label"></div>
+                <p class="muted" id="format-note" hidden></p>
+              </div>
+            </div>
+            <div class="row" data-item="quality" data-name="Quality">
+              <label class="label" for="quality" data-text="quality">Quality</label>
+              <select id="quality" form="form"></select>
+            </div>
+            <div class="row" data-item="place" data-name="Save to">
+              <label class="label" for="place" data-text="place">Save to</label>
+              <div>
+                <div class="pair">
+                  <select id="place" form="form"></select>
+                  <button type="button" id="add-place" data-text="add-place">Add folder</button>
+                </div>
+                <p class="muted path" id="place-path"></p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="bare" data-item="action" data-name="Download area">
+          <div class="zone big-buttons" data-zone="action-buttons">
+            <button type="submit" form="form" class="primary" id="download" data-item="start" data-name="Download button"><span data-icon="download"></span><span class="label" data-text="start">Download</span></button>
+          </div>
+          <p class="error" id="download-error" role="alert" hidden></p>
+        </section>
       </div>
 
-      <button type="submit" class="primary" id="download">Download</button>
-      <p class="error" id="download-error" role="alert" hidden></p>
-    </form>
+      <div class="zone stack" data-zone="side">
+        <section class="panel is-empty" id="downloads" data-item="downloads" data-name="Downloads list" aria-labelledby="downloads-title">
+          <div class="section-head">
+            <h2 id="downloads-title" data-text="downloads">Downloads</h2>
+            <button type="button" class="quiet" id="clear-finished" data-text="clear-finished">Clear finished</button>
+          </div>
+          <ul id="download-list"></ul>
+        </section>
 
-    <section id="downloads" aria-labelledby="downloads-title" hidden>
-      <div class="section-head">
-        <h2 id="downloads-title">Downloads</h2>
-        <button type="button" class="quiet" id="clear-finished">Clear finished</button>
+        <section class="tiles" data-item="stats" data-name="Speed and free space">
+          <div class="panel tile" id="speed-tile">
+            <h3 data-text="speed">Speed</h3>
+            <p class="number"><span id="speed">0</span> <small>MB/s</small></p>
+            <svg id="speed-graph" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"><polyline points=""></polyline></svg>
+          </div>
+          <div class="panel tile">
+            <h3 data-text="free">Free space</h3>
+            <p class="number"><span id="free">–</span> <small>GB</small></p>
+          </div>
+        </section>
+
+        <section class="panel is-empty" id="recent" data-item="recent" data-name="Recent">
+          <h3 data-text="recent">Recent</h3>
+          <ul id="recent-list"></ul>
+        </section>
       </div>
-      <ul id="download-list"></ul>
-    </section>
+    </div>
   </main>
 
   <main id="page-search" role="tabpanel" aria-labelledby="tab-search" hidden>
     <form id="search-form" autocomplete="off">
       <div class="pair">
-        <input id="search-text" type="text" aria-label="Search YouTube" placeholder="Search YouTube">
-        <button type="submit" class="primary" id="search-go">Search</button>
+        <input id="search-text" type="text" aria-label="Search YouTube" data-text-placeholder="search-hint" placeholder="Search YouTube">
+        <button type="submit" class="primary" id="search-go" data-text="search-go">Search</button>
       </div>
       <div class="switch" id="search-kinds" role="radiogroup" aria-label="What to look for"></div>
     </form>
@@ -104,17 +160,16 @@
 
   <main id="page-presets" role="tabpanel" aria-labelledby="tab-presets" hidden>
     <div class="section-head">
-      <p class="muted">Save the combinations you use a lot.</p>
-      <button type="button" id="new-preset">New preset…</button>
+      <button type="button" id="new-preset" data-text="new-preset">New preset</button>
     </div>
     <p class="error" id="presets-error" role="alert" hidden></p>
     <ul class="entries" id="preset-list"></ul>
-    <p class="empty" id="presets-empty">No presets yet. A new one starts from what's picked in Download.</p>
+    <p class="empty" id="presets-empty" data-text="presets-empty">No presets</p>
   </main>
 
   <main id="page-history" role="tabpanel" aria-labelledby="tab-history" hidden>
     <div class="section-head">
-      <label><input id="history-on" type="checkbox"> Keep a history of downloads</label>
+      <label><input id="history-on" type="checkbox"> Save history</label>
       <button type="button" class="quiet" id="history-clear">Clear history</button>
     </div>
     <p class="error" id="history-error" role="alert" hidden></p>
@@ -122,10 +177,72 @@
     <p class="empty" id="history-empty"></p>
   </main>
 
+  <main id="page-customize" role="tabpanel" aria-labelledby="tab-customize" hidden>
+    <div class="section-head sticky">
+      <div class="pair">
+        <button type="button" id="undo" title="Undo (Ctrl+Z)">Undo</button>
+        <button type="button" id="redo" title="Redo (Ctrl+Y)">Redo</button>
+      </div>
+      <button type="button" id="edit-layout">Edit layout</button>
+    </div>
+    <p class="error" id="customize-error" role="alert" hidden></p>
+    <div id="customize-sections"></div>
+    <p class="muted" id="reset-help">Ctrl+Alt+R resets everything if you break it</p>
+  </main>
+    </div>
+
+    <footer class="zone tools" data-zone="footer">
+      <button type="button" class="tool" data-item="open-folder" data-name="Open folder button" id="open-folder"><span data-icon="folder"></span><span class="label" data-text="open-folder">Open folder</span></button>
+    </footer>
+  </div>
+
+  <div id="mini" data-drag hidden>
+    <span data-icon="grip" class="grip"></span>
+    <form id="mini-form" autocomplete="off">
+      <input id="mini-url" type="text" spellcheck="false" aria-label="Link"
+             data-text-placeholder="mini-hint" placeholder="Paste a link">
+      <button type="submit" class="primary" aria-label="Download" title="Download"><span data-icon="download"></span></button>
+    </form>
+    <button type="button" class="tool" id="mini-pin" aria-label="Pin on top" title="Pin on top" aria-pressed="false"><span data-icon="pin"></span></button>
+    <button type="button" class="tool" id="mini-back" aria-label="Full window" title="Full window"><span data-icon="maximize"></span></button>
+    <button type="button" class="tool" id="mini-close" aria-label="Close" title="Close"><span data-icon="close"></span></button>
+    <p class="muted" id="mini-status" role="status">Ready</p>
+    <progress id="mini-progress" max="100" value="0"></progress>
+  </div>
+
+  <div id="edit-bar" class="panel" hidden>
+    <p id="edit-name">Drag to move, click to rename or hide</p>
+    <div id="edit-tools" hidden>
+      <input id="edit-text" type="text" aria-label="Wording">
+      <select id="edit-zone" aria-label="Where it goes"></select>
+      <button type="button" id="edit-back" aria-label="Earlier" title="Earlier"><span data-icon="left"></span></button>
+      <button type="button" id="edit-forward" aria-label="Later" title="Later"><span data-icon="right"></span></button>
+      <button type="button" id="edit-hide">Hide</button>
+    </div>
+    <div class="actions">
+      <button type="button" id="edit-undo">Undo</button>
+      <button type="button" id="edit-reset">Reset layout</button>
+      <button type="button" class="primary" id="edit-done">Done</button>
+    </div>
+  </div>
+
+  <div id="toast" class="panel" role="status" hidden>
+    <p id="toast-text"></p>
+    <div class="actions">
+      <button type="button" class="quiet" id="toast-close">Ignore</button>
+      <button type="button" id="toast-open">Open</button>
+      <button type="button" class="primary" id="toast-download">Download</button>
+    </div>
+  </div>
+
+  <div id="edges" aria-hidden="true"></div>
+  <div id="window-frame" aria-hidden="true"></div>
+
   <template id="download-item">
     <li>
       <p class="item-title"></p>
       <span class="item-actions">
+        <button type="button" class="quiet item-play" hidden>Play</button>
         <button type="button" class="quiet item-retry" hidden>Retry</button>
         <button type="button" class="quiet item-action"></button>
       </span>
@@ -138,11 +255,38 @@
     </li>
   </template>
 
+  <dialog id="player" class="wide" aria-labelledby="player-title">
+    <div class="section-head">
+      <h2 id="player-title"></h2>
+      <button type="button" class="tool" id="player-close" aria-label="Close" title="Close"><span data-icon="close"></span></button>
+    </div>
+    <video id="player-media" controls></video>
+    <p class="error" id="player-error" role="alert" hidden></p>
+    <div class="section-head">
+      <div class="pair" id="player-steps">
+        <button type="button" id="player-back" aria-label="Previous"><span data-icon="left"></span></button>
+        <button type="button" id="player-forward" aria-label="Next"><span data-icon="right"></span></button>
+        <span class="muted beside" id="player-position"></span>
+      </div>
+      <button type="button" id="player-open">Open in default player</button>
+    </div>
+  </dialog>
+
+  <dialog id="closing-dialog" aria-labelledby="closing-title">
+    <form method="dialog">
+      <h2 id="closing-title">Something's still downloading. Quit anyway?</h2>
+      <div class="actions">
+        <button type="button" id="quit-anyway">Quit</button>
+        <button type="submit" class="primary">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="songs-dialog" class="wide" aria-labelledby="songs-title">
     <form method="dialog">
       <h2 id="songs-title">Check songs</h2>
       <p class="muted" id="songs-summary" role="status"></p>
-      <label><input id="songs-only-doubtful" type="checkbox"> Only show songs that need a look</label>
+      <label><input id="songs-only-doubtful" type="checkbox"> Only show bad matches</label>
       <ul class="entries" id="songs-list"></ul>
       <div class="actions">
         <button type="submit" class="primary">Done</button>
@@ -173,22 +317,22 @@
 
   <dialog id="place-dialog" aria-labelledby="place-dialog-title">
     <form method="dialog">
-      <h2 id="place-dialog-title">Add a place</h2>
+      <h2 id="place-dialog-title">Add folder</h2>
       <div class="pair">
         <input id="new-path" type="text" spellcheck="false" aria-label="Folder"
                placeholder="Folder">
-        <button type="button" id="browse">Browse…</button>
+        <button type="button" id="browse">Browse</button>
       </div>
       <fieldset>
-        <legend>Save into</legend>
+        <legend>Save to</legend>
         <label><input type="radio" name="target" value="this" checked> this folder</label>
-        <label><input type="radio" name="target" value="newest"> the most recent folder inside it</label>
+        <label><input type="radio" name="target" value="newest"> the newest folder inside it</label>
       </fieldset>
       <label class="stacked" id="sort-field" hidden>
-        Most recent means
+        Newest by
         <select id="new-sort">
-          <option value="modified">last changed</option>
-          <option value="created">last created</option>
+          <option value="modified">date modified</option>
+          <option value="created">date created</option>
         </select>
       </label>
       <label class="stacked">Name <input id="new-name" type="text"></label>
@@ -196,7 +340,7 @@
       <p class="error" id="place-error" role="alert" hidden></p>
       <div class="actions">
         <button type="button" data-close>Cancel</button>
-        <button type="submit" class="primary" id="save-place">Add place</button>
+        <button type="submit" class="primary" id="save-place">Add</button>
       </div>
     </form>
   </dialog>
@@ -205,65 +349,55 @@
     <form method="dialog">
       <h2 id="settings-title">Settings</h2>
 
-      <label class="stacked">Appearance
-        <select id="appearance">
-          <option value="system">Match system</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
-      </label>
-      <div class="stacked">
-        <label for="accent">Accent colour</label>
-        <div class="pair">
-          <input id="accent" type="color">
-          <button type="button" class="quiet" id="reset-accent">Reset</button>
-        </div>
-      </div>
       <label class="stacked">File name
         <input id="filename" type="text" spellcheck="false">
-        <span class="muted">For example <code>%(channel)s - %(title)s.%(ext)s</code></span>
+        <span class="muted">e.g. <code>%(channel)s - %(title)s.%(ext)s</code></span>
       </label>
-      <label class="stacked">Downloads at once
+      <label class="stacked">Max downloads at once
         <input id="parallel" type="number" min="1" max="8">
-        <span class="muted">Applies after a restart.</span>
+        <span class="muted">Needs a restart</span>
       </label>
-      <label class="stacked">Sign-in
+      <label class="stacked">Cookies
         <select id="sign-in-from">
-          <option value="">Don't use an account</option>
-          <option value="firefox">Use my Firefox sign-ins</option>
-          <option value="chrome">Use my Chrome sign-ins</option>
-          <option value="edge">Use my Edge sign-ins</option>
-          <option value="brave">Use my Brave sign-ins</option>
-          <option value="safari">Use my Safari sign-ins</option>
+          <option value="">None</option>
+          <option value="firefox">Firefox</option>
+          <option value="chrome">Chrome</option>
+          <option value="edge">Edge</option>
+          <option value="brave">Brave</option>
+          <option value="safari">Safari</option>
         </select>
-        <span class="muted">For posts that need an account, mostly on Instagram. On Windows,
-          Firefox is the one that works reliably.</span>
+        <span class="muted">Uses your login from that browser, for posts you have to be logged in to see.
+          Only Firefox really works on Windows</span>
       </label>
-      <label><input id="embed-thumbnail" type="checkbox"> Add the thumbnail as cover art</label>
-      <label><input id="embed-metadata" type="checkbox"> Add title, channel and chapters</label>
+      <label><input id="embed-thumbnail" type="checkbox"> Embed thumbnail</label>
+      <label><input id="embed-metadata" type="checkbox"> Embed title, channel and chapters</label>
 
-      <label><input id="list-folders" type="checkbox"> Give each playlist and album its own folder</label>
+      <label><input id="list-folders" type="checkbox"> Make a folder for each playlist</label>
 
-      <h3>Places</h3>
+      <h3>Window</h3>
+      <label><input id="old-ui" type="checkbox"> Old UI</label>
+      <label><input id="notify" type="checkbox"> Notify when a download finishes</label>
+      <label><input id="tray-on-close" type="checkbox"> Close to tray</label>
+      <label><input id="clipboard" type="checkbox"> Detect copied links</label>
+
+      <h3>Folders</h3>
       <ul id="place-list"></ul>
 
       <h3>yt-dlp</h3>
-      <p class="muted">The part that does the downloading. If a site stops working, update it.</p>
+      <p class="muted">If downloads stop working, try updating this</p>
       <div class="pair">
         <button type="button" id="check-update">Check for updates</button>
         <span class="muted beside" id="update-status" role="status"></span>
       </div>
-      <label><input id="check-updates" type="checkbox"> Check when Tapedeck starts</label>
+      <label><input id="check-updates" type="checkbox"> Check automatically</label>
 
-      <h3>More</h3>
-      <p class="muted">
-        Colours, spacing and fonts are in <code>theme.css</code>. Everything else is in
-        <code>settings.json</code>.
-      </p>
+      <h3>Shortcuts</h3>
+      <dl id="shortcuts"></dl>
+
+      <h3>Other</h3>
       <button type="button" id="open-config">Open config folder</button>
       <p class="muted" id="versions"></p>
-      <p class="muted">Tapedeck is open source, and so is everything in it.
-        <button type="button" class="link" id="open-licenses">Licenses</button></p>
+      <p class="muted"><button type="button" class="link" id="open-licenses">Licenses</button></p>
 
       <p class="error" id="settings-error" role="alert" hidden></p>
       <div class="actions">

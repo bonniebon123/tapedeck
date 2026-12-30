@@ -94,7 +94,7 @@ def test_a_damaged_download_is_refused(monkeypatch):
         return response
 
     monkeypatch.setattr(updates, "_get", damaged)
-    with pytest.raises(UpdateError, match="damaged"):
+    with pytest.raises(UpdateError, match="corrupted"):
         updates.install()
     assert updates.installed_versions() == []
 
@@ -102,3 +102,24 @@ def test_a_damaged_download_is_refused(monkeypatch):
 def test_versions_compare_as_numbers():
     assert updates.version_key("2026.10.1") > updates.version_key("2026.9.30")
     assert updates.version_key("2026.12.12") == updates.version_key("2026.12.12")
+
+
+def test_current_version_prefers_a_newer_download(tmp_path, monkeypatch):
+    monkeypatch.setenv("TAPEDECK_HOME", str(tmp_path))
+    monkeypatch.setattr(updates, "bundled_version", lambda: "2026.1.5")
+    assert updates.current_version() == "2026.01.05"
+    (tmp_path / "yt-dlp" / "2026.02.01").mkdir(parents=True)
+    assert updates.current_version() == "2026.02.01"
+
+
+def test_starting_the_app_asks_for_the_latest_version_once_a_day(tmp_path, monkeypatch):
+    monkeypatch.setenv("TAPEDECK_HOME", str(tmp_path))
+    asked = []
+    monkeypatch.setattr(
+        updates, "_pypi", lambda name: asked.append(name) or {"info": {"version": "2026.03.01"}}
+    )
+    for _ in range(3):
+        assert updates.latest_version(at_most_daily=True) == "2026.03.01"
+    assert len(asked) == 1
+    updates.latest_version()
+    assert len(asked) == 2

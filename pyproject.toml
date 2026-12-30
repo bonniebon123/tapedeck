@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tapedeck"
-description = "A small desktop app for saving videos and audio from YouTube, TikTok and Instagram"
+description = "Download videos and music from YouTube, TikTok, Instagram and Spotify links"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -31,7 +31,7 @@ packages = ["tapedeck"]
 version = { attr = "tapedeck.__version__" }
 
 [tool.setuptools.package-data]
-tapedeck = ["ui/*", "licenses/*"]
+tapedeck = ["ui/*", "licenses/*", "icon.ico"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

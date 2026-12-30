@@ -25,8 +25,8 @@ PAGE_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
 # Spotify's public page stops here, even when the playlist goes on.
 MOST_SONGS = 100
 COPY_TIP = (
-    "In Spotify's desktop app, select the songs, press Ctrl+C and paste them here instead. "
-    "That works for any number of songs, including private playlists and Liked Songs."
+    "To get around that, select the songs in the Spotify desktop app, copy them (Ctrl+C) "
+    "and paste them here. Works for Liked Songs too."
 )
 
 
@@ -70,7 +70,7 @@ def read(text: str) -> Listing:
         text = _expand(short[0])
     items = list(dict.fromkeys(ITEM.findall(text)))
     if not items:
-        raise SpotifyError("Only links to Spotify songs, albums, playlists and artists work.")
+        raise SpotifyError("Only song, album, playlist and artist links work")
 
     if len(items) == 1:
         try:
@@ -78,13 +78,13 @@ def read(text: str) -> Listing:
         except SpotifyError as error:
             if items[0][0] != "playlist":
                 raise
-            raise SpotifyError(f"That playlist isn't public. {COPY_TIP}") from error
+            raise SpotifyError(f"That playlist is private. {COPY_TIP}") from error
     return _read_selection([spotify_id for kind, spotify_id in items if kind == "track"])
 
 
 def _read_selection(ids: list[str]) -> Listing:
     if not ids:
-        raise SpotifyError("Paste one album, playlist or artist at a time.")
+        raise SpotifyError("Paste one album, playlist or artist at a time")
 
     def read_song(spotify_id: str) -> Song | None:
         try:
@@ -96,7 +96,7 @@ def _read_selection(ids: list[str]) -> Listing:
     with ThreadPoolExecutor(8) as pool:
         songs = [song for song in pool.map(read_song, ids) if song]
     if not songs:
-        raise SpotifyError("Couldn't read any of those songs.")
+        raise SpotifyError("Couldn't read any of those songs")
     return Listing("selection", f"{len(songs)} songs from Spotify", "", songs[0].cover, songs)
 
 
@@ -116,7 +116,7 @@ def _get(url: str) -> requests.Response:
     try:
         return requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
     except requests.RequestException as error:
-        raise SpotifyError("Couldn't reach Spotify.") from error
+        raise SpotifyError("Couldn't connect to Spotify") from error
 
 
 def _expand(url: str) -> str:
@@ -127,13 +127,13 @@ def _expand(url: str) -> str:
 def _page_data(kind: str, spotify_id: str) -> dict:
     response = _get(f"https://open.spotify.com/embed/{kind}/{spotify_id}")
     if response.status_code not in (200, 404):
-        raise SpotifyError(f"Spotify answered with an error ({response.status_code}).")
+        raise SpotifyError(f"Spotify returned an error ({response.status_code})")
     response.encoding = "utf-8"
     try:
         props = json.loads(PAGE_DATA.search(response.text)[1])["props"]["pageProps"]
         return props["state"]["data"]["entity"]
     except (KeyError, TypeError, ValueError) as error:
-        raise SpotifyError("Spotify has nothing public at that link.") from error
+        raise SpotifyError("That Spotify link is private or doesn't exist") from error
 
 
 def parse(entity: dict) -> Listing:

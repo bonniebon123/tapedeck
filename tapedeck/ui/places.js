@@ -27,7 +27,7 @@ export function setUpPlaceDialog(api, settings) {
     try {
       const folder = await api.locate(place);
       if (number === checkNumber && place.newest) {
-        $("new-resolved").textContent = `Right now that's ${folder}`;
+        $("new-resolved").textContent = `Currently ${folder}`;
       }
     } catch (error) {
       if (number === checkNumber) showError($("place-error"), error);
@@ -70,5 +70,5 @@ export function setUpPlaceDialog(api, settings) {
 
 function suggestName({ path, newest }) {
   const folder = path.split(/[\\/]/).filter(Boolean).at(-1) ?? "";
-  return folder && newest ? `Most recent in ${folder}` : folder;
+  return folder && newest ? `Newest in ${folder}` : folder;
 }

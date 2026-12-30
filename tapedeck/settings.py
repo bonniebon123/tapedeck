@@ -3,11 +3,8 @@
 import contextlib
 import json
 import os
-import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
-
-from yt_dlp import YoutubeDL
 
 from tapedeck.formats import AUDIO, VIDEO, Choice
 from tapedeck.places import Place
@@ -67,9 +64,12 @@ class Settings:
     places: list[Place] = field(default_factory=default_places)
     presets: list[Preset] = field(default_factory=list)
 
-    # Appearance
-    appearance: str = "system"
-    accent: str = ""  # hex colour; empty uses the one from theme.css
+    # The app itself. What it looks like is in looks.py.
+    notify: bool = True
+    tray_on_close: bool = False
+    clipboard: bool = False  # offer to download links as they're copied
+    volume: int = 80
+    old_ui: bool = False  # the plain interface from before looks
 
     # Downloading
     filename: str = DEFAULT_FILENAME
@@ -100,16 +100,13 @@ class Settings:
             settings.video_format = defaults.video_format
         if settings.audio_format not in AUDIO:
             settings.audio_format = defaults.audio_format
-        if settings.appearance not in ("system", "light", "dark"):
-            settings.appearance = defaults.appearance
-        if not re.fullmatch(r"#[0-9a-fA-F]{6}", settings.accent):
-            settings.accent = defaults.accent
         if settings.sign_in_from not in BROWSERS:
             settings.sign_in_from = defaults.sign_in_from
         if filename_problem(settings.filename):
             settings.filename = defaults.filename
         settings.video_quality = max(0, settings.video_quality)
         settings.audio_quality = max(0, settings.audio_quality)
+        settings.volume = min(max(0, settings.volume), 100)
         settings.parallel = min(max(1, settings.parallel), 8)
         settings.place = min(max(0, settings.place), len(settings.places) - 1)
         return settings
@@ -126,12 +123,19 @@ class Settings:
 def filename_problem(template: str) -> str | None:
     """Explain what's wrong with a filename template, or return None."""
     if not template.strip():
-        return "The file name can't be empty."
+        return "File name can't be empty"
     if "%(ext)s" not in template:
-        return "The file name has to include %(ext)s."
+        return "File name needs %(ext)s in it"
     for path in (PureWindowsPath(template), PurePosixPath(template)):
         if path.anchor or ".." in path.parts:
-            return "The file name has to stay inside the chosen folder."
+            return "File name can't point outside the folder"
+    return None
+
+
+def template_problem(template: str) -> str | None:
+    """What yt-dlp itself has against a filename template. Loads yt-dlp."""
+    from yt_dlp import YoutubeDL
+
     if error := YoutubeDL.validate_outtmpl(template):
         return f"That file name won't work: {error}"
     return None
