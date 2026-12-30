@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tapedeck</title>
+  <link rel="stylesheet" href="style.css">
+  <style id="user-theme"></style>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Tapedeck</h1>
+    <button type="button" class="quiet" id="open-settings">Settings</button>
+  </header>
+
+  <main>
+    <p class="notice" id="ffmpeg-missing" hidden>
+      ffmpeg isn't installed, so downloads can't be converted or joined.
+      On Windows, run <code>winget install ffmpeg</code>, then restart Tapedeck.
+    </p>
+
+    <form id="form" autocomplete="off">
+      <input id="url" type="text" inputmode="url" spellcheck="false"
+             aria-label="Video link" placeholder="Paste a YouTube link">
+      <p class="error" id="url-error" role="alert" hidden></p>
+
+      <div id="preview" hidden>
+        <img id="preview-image" alt="">
+        <div>
+          <p id="preview-title"></p>
+          <p class="muted" id="preview-details"></p>
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="label" id="kind-label">Save as</span>
+        <div class="switch" id="kinds" role="radiogroup" aria-labelledby="kind-label"></div>
+      </div>
+      <div class="row">
+        <span class="label" id="format-label">Format</span>
+        <div>
+          <div class="switch" id="formats" role="radiogroup" aria-labelledby="format-label"></div>
+          <p class="muted" id="format-note" hidden></p>
+        </div>
+      </div>
+      <div class="row">
+        <label class="label" for="quality">Quality</label>
+        <select id="quality"></select>
+      </div>
+      <div class="row">
+        <label class="label" for="place">Save to</label>
+        <div>
+          <div class="pair">
+            <select id="place"></select>
+            <button type="button" id="add-place">Add…</button>
+          </div>
+          <p class="muted path" id="place-path"></p>
+        </div>
+      </div>
+
+      <button type="submit" class="primary" id="download">Download</button>
+      <p class="error" id="download-error" role="alert" hidden></p>
+    </form>
+
+    <section id="downloads" aria-labelledby="downloads-title" hidden>
+      <div class="section-head">
+        <h2 id="downloads-title">Downloads</h2>
+        <button type="button" class="quiet" id="clear-finished">Clear finished</button>
+      </div>
+      <ul id="download-list"></ul>
+    </section>
+  </main>
+
+  <template id="download-item">
+    <li>
+      <p class="item-title"></p>
+      <button type="button" class="quiet item-action"></button>
+      <progress max="100" value="0"></progress>
+      <p class="muted item-status"></p>
+    </li>
+  </template>
+
+  <dialog id="place-dialog" aria-labelledby="place-dialog-title">
+    <form method="dialog">
+      <h2 id="place-dialog-title">Add a place</h2>
+      <div class="pair">
+        <input id="new-path" type="text" spellcheck="false" aria-label="Folder"
+               placeholder="Folder">
+        <button type="button" id="browse">Browse…</button>
+      </div>
+      <fieldset>
+        <legend>Save into</legend>
+        <label><input type="radio" name="target" value="this" checked> this folder</label>
+        <label><input type="radio" name="target" value="newest"> the most recent folder inside it</label>
+      </fieldset>
+      <label class="stacked" id="sort-field" hidden>
+        Most recent means
+        <select id="new-sort">
+          <option value="modified">last changed</option>
+          <option value="created">last created</option>
+        </select>
+      </label>
+      <label class="stacked">Name <input id="new-name" type="text"></label>
+      <p class="muted path" id="new-resolved"></p>
+      <p class="error" id="place-error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="primary" id="save-place">Add place</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <form method="dialog">
+      <h2 id="settings-title">Settings</h2>
+
+      <label class="stacked">Appearance
+        <select id="appearance">
+          <option value="system">Match system</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      <div class="stacked">
+        <label for="accent">Accent colour</label>
+        <div class="pair">
+          <input id="accent" type="color">
+          <button type="button" class="quiet" id="reset-accent">Reset</button>
+        </div>
+      </div>
+      <label class="stacked">File name
+        <input id="filename" type="text" spellcheck="false">
+        <span class="muted">For example <code>%(channel)s - %(title)s.%(ext)s</code></span>
+      </label>
+      <label class="stacked">Downloads at once
+        <input id="parallel" type="number" min="1" max="8">
+        <span class="muted">Applies after a restart.</span>
+      </label>
+      <label><input id="embed-thumbnail" type="checkbox"> Add the thumbnail as cover art</label>
+      <label><input id="embed-metadata" type="checkbox"> Add title, channel and chapters</label>
+
+      <h3>Places</h3>
+      <ul id="place-list"></ul>
+
+      <h3>More</h3>
+      <p class="muted">
+        Colours, spacing and fonts are in <code>theme.css</code>. Everything else is in
+        <code>settings.json</code>.
+      </p>
+      <button type="button" id="open-config">Open config folder</button>
+      <p class="muted" id="versions"></p>
+
+      <p class="error" id="settings-error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="primary" id="save-settings">Save</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

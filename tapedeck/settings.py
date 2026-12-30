@@ -1,0 +1,122 @@
+"""Settings, stored as plain JSON that is safe to edit by hand."""
+
+import contextlib
+import json
+import os
+import re
+from dataclasses import asdict, dataclass, field
+from pathlib import Path, PurePosixPath, PureWindowsPath
+
+from yt_dlp import YoutubeDL
+
+from tapedeck.formats import AUDIO, VIDEO
+from tapedeck.places import Place
+
+DEFAULT_FILENAME = "%(title).150B.%(ext)s"
+
+
+def config_dir() -> Path:
+    return Path(os.environ.get("TAPEDECK_HOME") or Path.home() / ".tapedeck")
+
+
+def default_places() -> list[Place]:
+    return [Place("Downloads", str(Path.home() / "Downloads"))]
+
+
+@dataclass
+class Settings:
+    # What was picked last time
+    kind: str = "video"
+    video_format: str = "mp4"
+    video_quality: int = 0
+    audio_format: str = "mp3"
+    audio_quality: int = 0
+    place: int = 0  # index into `places`
+    places: list[Place] = field(default_factory=default_places)
+
+    # Appearance
+    appearance: str = "system"
+    accent: str = ""  # hex colour; empty uses the one from theme.css
+
+    # Downloading
+    filename: str = DEFAULT_FILENAME
+    embed_metadata: bool = True
+    embed_thumbnail: bool = True
+    parallel: int = 2
+    ytdlp: dict = field(default_factory=dict)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Settings":
+        """Build settings from untrusted JSON, falling back per field."""
+        settings = cls()
+        for name, default in asdict(settings).items():
+            if name != "places" and type(data.get(name)) is type(default):
+                setattr(settings, name, data[name])
+
+        places = []
+        for item in data.get("places") or []:
+            try:
+                places.append(Place.from_dict(item))
+            except (AttributeError, KeyError, TypeError, ValueError):
+                continue
+        settings.places = places or default_places()
+
+        defaults = cls()
+        if settings.kind not in ("video", "audio"):
+            settings.kind = defaults.kind
+        if settings.video_format not in VIDEO:
+            settings.video_format = defaults.video_format
+        if settings.audio_format not in AUDIO:
+            settings.audio_format = defaults.audio_format
+        if settings.appearance not in ("system", "light", "dark"):
+            settings.appearance = defaults.appearance
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", settings.accent):
+            settings.accent = defaults.accent
+        if filename_problem(settings.filename):
+            settings.filename = defaults.filename
+        settings.video_quality = max(0, settings.video_quality)
+        settings.audio_quality = max(0, settings.audio_quality)
+        settings.parallel = min(max(1, settings.parallel), 8)
+        settings.place = min(max(0, settings.place), len(settings.places) - 1)
+        return settings
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def filename_problem(template: str) -> str | None:
+    """Explain what's wrong with a filename template, or return None."""
+    if not template.strip():
+        return "The file name can't be empty."
+    if "%(ext)s" not in template:
+        return "The file name has to include %(ext)s."
+    for path in (PureWindowsPath(template), PurePosixPath(template)):
+        if path.anchor or ".." in path.parts:
+            return "The file name has to stay inside the chosen folder."
+    if error := YoutubeDL.validate_outtmpl(template):
+        return f"That file name won't work: {error}"
+    return None
+
+
+def load() -> Settings:
+    path = config_dir() / "settings.json"
+    try:
+        data = json.loads(path.read_text("utf-8-sig"))
+        if not isinstance(data, dict):
+            raise ValueError("expected a JSON object")
+    except FileNotFoundError:
+        return Settings()
+    except (OSError, ValueError):
+        # Keep the unreadable file around so a typo doesn't cost anyone their setup.
+        with contextlib.suppress(OSError):
+            path.replace(path.with_name("settings.broken.json"))
+        return Settings()
+    return Settings.from_dict(data)
+
+
+def save(settings: Settings) -> None:
+    folder = config_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    draft = folder / "settings.json.tmp"
+    draft.write_text(json.dumps(settings.to_dict(), indent=2, ensure_ascii=False), "utf-8")
+    draft.replace(folder / "settings.json")

@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tapedeck"
+description = "A small desktop app for saving YouTube videos and audio with yt-dlp"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    "pywebview>=6",
+    "yt-dlp[default,deno]",
+]
+dynamic = ["version"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[project.gui-scripts]
+tapedeck = "tapedeck.app:main"
+
+[tool.setuptools]
+packages = ["tapedeck"]
+
+[tool.setuptools.dynamic]
+version = { attr = "tapedeck.__version__" }
+
+[tool.setuptools.package-data]
+tapedeck = ["ui/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

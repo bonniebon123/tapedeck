@@ -1,0 +1,19 @@
+/* Your theme. Uncomment a line, change it, and restart Tapedeck.
+
+   light-dark(a, b) uses `a` in light mode and `b` in dark mode.
+   A single colour works too. Any other CSS you add here is applied as well. */
+
+:root {
+  /* --accent: #f0b90b; */
+  /* --background: light-dark(#f1f2f0, #1b1d1c); */
+  /* --surface: light-dark(#ffffff, #262928); */
+  /* --text: light-dark(#1a1c1b, #eceeec); */
+  /* --muted: light-dark(#5d6360, #9da39f); */
+  /* --line: light-dark(#cfd3d0, #3b403d); */
+  /* --error: light-dark(#b3261e, #ff8a80); */
+
+  /* --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; */
+  /* --text-size: 14px; */
+  /* --corner: 4px; */
+  /* --gap: 16px; */
+}
