@@ -3,6 +3,9 @@
 Windows app for downloading videos and music from YouTube, TikTok, Instagram and Spotify links.
 Uses [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
+I edit videos, and it keeps getting harder to find a downloader that's easy to use, so I made this
+one. It's free, with no ads, accounts or tracking.
+
 ![Tapedeck](docs/screenshot.jpg)
 
 - MP4, MKV, WebM, MOV, AVI, any resolution the video has
@@ -12,6 +15,7 @@ Uses [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 - presets, history, retry
 - can save to the newest folder inside another folder, if you make a new one for every project
 - built-in player
+- ffmpeg is included, and yt-dlp can be updated from the settings
 - themes, custom backgrounds, movable buttons
 - mini mode and always on top
 
@@ -28,8 +32,8 @@ Click More info, then Run anyway.
 
 ## Spotify
 
-This doesn't download from Spotify itself. It gets the song names from the link and downloads
-them from YouTube, then adds the Spotify title, artist and cover.
+This doesn't download audio from Spotify or get around its copy protection. It gets the song names
+from the link and downloads them from YouTube, then adds the Spotify title, artist and cover.
 
 It sometimes picks the wrong version of a song. Click "Check songs" before downloading to see what
 it picked and change it. Songs it can't find are skipped.
