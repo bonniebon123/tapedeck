@@ -1,8 +1,8 @@
 # Tapedeck
 
 A small desktop app for saving videos and audio from YouTube, TikTok and Instagram, and
-music from Spotify links. Paste a link, pick a format and quality, and choose where it goes. [yt-dlp](https://github.com/yt-dlp/yt-dlp) does the
-downloading.
+music from Spotify links. Paste a link, pick a format and quality, and choose where it goes.
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) does the downloading.
 
 ![The Tapedeck window](docs/screenshot.jpg)
 
@@ -44,9 +44,13 @@ winget install ffmpeg
 
 ### Windows
 
-Install [Python](https://www.python.org/downloads/) 3.11 or newer, download or clone this
-repository, and double-click `build.bat`. It makes `dist\Tapedeck.exe`, a single file you can
-keep anywhere. Python isn't needed to run it.
+Download `Tapedeck.exe` from the [latest release](../../releases/latest) and double-click it.
+It's a single file you can keep anywhere. It isn't signed, so Windows may say it protected
+your PC. Choose **More info**, then **Run anyway**.
+
+To build it yourself, install [Python](https://www.python.org/downloads/) 3.11 or newer,
+download or clone this repository, and double-click `build.bat`. It makes
+`dist\Tapedeck.exe`.
 
 ### macOS and Linux
 
@@ -65,7 +69,8 @@ Tapedeck is developed on Windows, so reports from other systems are welcome.
 ### When downloads stop working
 
 These sites change often, and yt-dlp keeps up with them. Updating usually fixes things.
-On Windows, run `build.bat` again to get an exe with the latest version. Elsewhere:
+On Windows, get the newest release, or run `build.bat` again for an exe with the latest
+yt-dlp. Elsewhere:
 
 ```
 .venv/bin/pip install -U "yt-dlp[default,deno,curl-cffi]"
