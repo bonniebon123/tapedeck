@@ -1,7 +1,7 @@
 # Tapedeck
 
-A small desktop app for saving YouTube videos and audio. Paste a link, pick a format and
-quality, and choose where it goes. [yt-dlp](https://github.com/yt-dlp/yt-dlp) does the
+A small desktop app for saving videos and audio from YouTube, TikTok and Instagram, and
+music from Spotify links. Paste a link, pick a format and quality, and choose where it goes. [yt-dlp](https://github.com/yt-dlp/yt-dlp) does the
 downloading.
 
 ![The Tapedeck window](docs/screenshot.jpg)
@@ -11,6 +11,28 @@ downloading.
 - **Places** to save to, including "the most recent folder inside this one", which is
   worked out again for every download
 - Playlists, several downloads at once, cover art and chapters
+
+## Sites
+
+| Links from | What you get |
+| --- | --- |
+| YouTube | Videos, Shorts, playlists and channels |
+| TikTok | Videos, without the watermark when TikTok offers that |
+| Instagram | Reels and videos in public posts. Some posts need an account, see below |
+| Spotify | Songs, albums and playlists, as audio found on YouTube |
+
+**Spotify's own audio is copy-protected, and Tapedeck doesn't download it.** It reads the song
+list from the link, finds each song on YouTube by title, artist and length, and adds
+Spotify's titles, artists and cover. Songs without a close match are skipped. Check anything
+important, since a match can still be a different version. Only public links work, and only
+the first 100 songs of a playlist can be read.
+
+**When a post needs an account,** choose your browser under Settings, Sign-in. Tapedeck then
+uses the sign-ins from that browser. On Windows this works reliably with Firefox only. It's
+off by default. Sites can limit accounts that download a lot, so go easy.
+
+Most other [sites yt-dlp knows](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)
+work too.
 
 ## Install
 
@@ -42,11 +64,11 @@ Tapedeck is developed on Windows, so reports from other systems are welcome.
 
 ### When downloads stop working
 
-YouTube changes often, and yt-dlp keeps up with it. Updating usually fixes things.
+These sites change often, and yt-dlp keeps up with them. Updating usually fixes things.
 On Windows, run `build.bat` again to get an exe with the latest version. Elsewhere:
 
 ```
-.venv/bin/pip install -U "yt-dlp[default,deno]"
+.venv/bin/pip install -U "yt-dlp[default,deno,curl-cffi]"
 ```
 
 ## Make it yours
@@ -59,12 +81,12 @@ CSS you add works too.
 
 **`settings.json`** has everything else. Its `ytdlp` entry takes any
 [yt-dlp option](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/YoutubeDL.py) by its
-Python name. This limits the speed to 2 MB/s and uses your Firefox login:
+Python name. This limits the speed to 2 MB/s and goes through a proxy:
 
 ```json
 "ytdlp": {
   "ratelimit": 2000000,
-  "cookiesfrombrowser": ["firefox"]
+  "proxy": "socks5://127.0.0.1:1080"
 }
 ```
 
@@ -89,6 +111,7 @@ File names follow yt-dlp's
 | `tapedeck/app.py` | The window and the functions the page can call |
 | `tapedeck/downloads.py` | Looking up links and the download queue |
 | `tapedeck/formats.py` | Every format and its yt-dlp options. Add new ones here |
+| `tapedeck/spotify.py` | Reading Spotify links and matching songs on YouTube |
 | `tapedeck/places.py` | Folders and finding the most recent one |
 | `tapedeck/settings.py` | Loading, checking and saving settings |
 | `Tapedeck.spec` | How the Windows exe is put together |
@@ -104,5 +127,5 @@ pytest
 
 ## License
 
-[MIT](LICENSE). Only download what you have the right to, and respect YouTube's terms and
-the people who make the videos.
+[MIT](LICENSE). Only download what you have the right to, and respect each site's terms and
+the people who make things.

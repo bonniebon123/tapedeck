@@ -36,6 +36,9 @@ class FakeYoutubeDL:
             time.sleep(0.01)
             self.options["progress_hooks"][0](report)
         self.options["post_hooks"][0](str(path))
+        if "pair" in urls[0]:
+            path.write_text("second")
+            self.options["post_hooks"][0](str(path))
         return 0
 
 
@@ -73,6 +76,13 @@ def test_existing_files_are_never_replaced(run, tmp_path):
     assert (tmp_path / "clip (2).mp4").read_text() == "new"
 
 
+def test_items_with_the_same_title_are_all_kept(run, tmp_path):
+    _, download = run("https://example.com/pair")
+    wait_for(download)
+    assert [path.name for path in download.files] == ["clip.mp4", "clip (2).mp4"]
+    assert (tmp_path / "clip (2).mp4").read_text() == "second"
+
+
 def test_failure_is_explained_and_cleaned_up(run, tmp_path):
     _, download = run("https://example.com/broken")
     wait_for(download)
@@ -101,6 +111,13 @@ def test_errors_lose_their_prefixes():
     raw = "\x1b[0;31mERROR:\x1b[0m [youtube] dQw4: Private video; please report this issue on"
     assert readable_error(raw) == "Private video"
     assert readable_error("") == "The download failed."
+
+
+def test_sign_in_errors_point_to_the_setting():
+    raw = "ERROR: [Instagram] abc: login required. Use --cookies-from-browser or --cookies for it"
+    assert readable_error(raw) == (
+        "login required. Try choosing your browser under Settings, Sign-in."
+    )
 
 
 def test_resolutions_handle_portrait_and_audio():

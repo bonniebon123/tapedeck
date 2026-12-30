@@ -73,3 +73,10 @@ def test_filename_templates_that_are_refused(template):
 @pytest.mark.parametrize("template", [DEFAULT_FILENAME, "%(channel)s/%(title)s.%(ext)s"])
 def test_filename_templates_that_work(template):
     assert filename_problem(template) is None
+
+
+def test_browser_sign_in_is_opt_in():
+    assert Settings().ytdlp_options() == {}
+    assert Settings.from_dict({"sign_in_from": "netscape"}).ytdlp_options() == {}
+    chosen = Settings.from_dict({"sign_in_from": "firefox", "ytdlp": {"ratelimit": 5}})
+    assert chosen.ytdlp_options() == {"cookiesfrombrowser": ("firefox",), "ratelimit": 5}

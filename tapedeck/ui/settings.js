@@ -38,6 +38,7 @@ export function setUpSettings(api, settings) {
     $("accent").value = currentAccent();
     $("filename").value = current.filename;
     $("parallel").value = current.parallel;
+    $("sign-in-from").value = current.sign_in_from;
     $("embed-thumbnail").checked = current.embed_thumbnail;
     $("embed-metadata").checked = current.embed_metadata;
     showError($("settings-error"), null);
@@ -70,6 +71,7 @@ export function setUpSettings(api, settings) {
         accent,
         filename: $("filename").value.trim(),
         parallel: Number($("parallel").value),
+        sign_in_from: $("sign-in-from").value,
         embed_thumbnail: $("embed-thumbnail").checked,
         embed_metadata: $("embed-metadata").checked,
         places,

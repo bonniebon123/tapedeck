@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tapedeck"
-description = "A small desktop app for saving YouTube videos and audio with yt-dlp"
+description = "A small desktop app for saving videos and audio from YouTube, TikTok and Instagram"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "pywebview>=6",
-    "yt-dlp[default,deno]",
+    "yt-dlp[default,deno,curl-cffi]",
 ]
 dynamic = ["version"]
 

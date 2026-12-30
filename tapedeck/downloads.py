@@ -1,10 +1,12 @@
 """Looking up links and running downloads in the background."""
 
+import base64
 import logging
 import re
 import shutil
 import tempfile
 import threading
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from itertools import count
@@ -13,6 +15,7 @@ from pathlib import Path
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadCancelled, DownloadError
 
+from tapedeck import spotify
 from tapedeck.formats import Choice, Extras, ytdlp_options
 
 log = logging.getLogger(__name__)
@@ -23,6 +26,8 @@ WORK_PREFIX = ".tapedeck-"
 # Shared by lookups and downloads. A link to a video that happens to be
 # playing from a playlist means that video, not the whole playlist.
 BASE_OPTIONS = {"noplaylist": True, "quiet": True, "noprogress": True}
+
+LARGEST_PICTURE = 5_000_000  # bytes
 
 STAGES = {
     "ExtractAudio": "Converting audio",
@@ -58,30 +63,78 @@ def readable_error(message: str) -> str:
     message = re.sub(r"^ERROR:\s*", "", message.strip())
     message = re.sub(r"^\[[^\]]+\]\s*(\S+:\s+)?", "", message)
     message = message.split("; please report this issue")[0]
+    message, *advice = re.split(
+        r"(?i)(?:[.,;]?\s+If it is not, then)?[.,;]?\s+use --cookies", message, maxsplit=1
+    )
+    if advice:
+        message += ". Try choosing your browser under Settings, Sign-in."
+    if "unable to obtain file audio codec" in message:
+        message = "This video has no sound."
+    if message.startswith("Requested format is not available"):
+        message = "This link doesn't have what you picked. It may have no sound, or no video."
     return message.strip() or "The download failed."
 
 
-def look_up(url: str) -> dict:
+def look_up(url: str, extra_options: dict | None = None) -> dict:
     """Describe a link: title, channel, length and available resolutions."""
-    options = BASE_OPTIONS | {"extract_flat": "in_playlist", "logger": YtdlpLog()}
-    with YoutubeDL(options) as ydl:
+    if spotify.is_spotify(url):
+        return look_up_spotify(url)
+
+    options = {"extract_flat": "in_playlist", "logger": YtdlpLog()}
+    with YoutubeDL(BASE_OPTIONS | (extra_options or {}) | options) as ydl:
         info = ydl.extract_info(url, download=False)
+        thumbnail = info.get("thumbnail") or next(
+            (t["url"] for t in reversed(info.get("thumbnails") or []) if t.get("url")), None
+        )
+        picture = embed_picture(ydl, thumbnail)
 
     entries = info.get("entries")
     if entries is not None:
         entries = [entry for entry in entries if entry]
-    thumbnail = info.get("thumbnail") or next(
-        (t["url"] for t in reversed(info.get("thumbnails") or []) if t.get("url")), None
-    )
     return {
         "title": info.get("title") or url,
         "channel": info.get("channel") or info.get("uploader") or "",
         "duration": info.get("duration"),
         "live": info.get("live_status") == "is_live",
-        "thumbnail": thumbnail,
+        "thumbnail": picture,
         "count": None if entries is None else len(entries),
         "resolutions": resolutions(info.get("formats") or []),
     }
+
+
+def look_up_spotify(url: str) -> dict:
+    listing = spotify.read(url)
+    single = listing.kind == "track"
+    note = "Spotify's own audio is protected, so Tapedeck finds the same music on YouTube."
+    if len(listing.songs) >= spotify.MOST_SONGS:
+        note += f" Only the first {spotify.MOST_SONGS} songs can be read from a playlist."
+    return {
+        "title": listing.title,
+        "channel": listing.by,
+        "duration": listing.songs[0].seconds if single else None,
+        "live": False,
+        "thumbnail": listing.cover,
+        "count": None if single else len(listing.songs),
+        "unit": "songs",
+        "resolutions": [],
+        "note": note,
+    }
+
+
+def embed_picture(ydl: YoutubeDL, url: str | None) -> str | None:
+    """Fetch a thumbnail as a data link. Instagram refuses to show them inside other pages."""
+    if not url:
+        return None
+    try:
+        with ydl.urlopen(url) as response:
+            kind = response.headers.get("Content-Type", "image/jpeg").split(";")[0]
+            data = response.read(LARGEST_PICTURE + 1)
+    except Exception:
+        log.warning("Could not load the thumbnail", exc_info=True)
+        return None
+    if not kind.startswith("image/") or len(data) > LARGEST_PICTURE:
+        return None
+    return f"data:{kind};base64,{base64.b64encode(data).decode()}"
 
 
 def resolutions(formats: list[dict]) -> list[int]:
@@ -176,7 +229,9 @@ class DownloadQueue:
         try:
             skipped = self._fetch(download)
         except DownloadCancelled:
-            download.state, download.stage = "cancelled", "Cancelled"
+            download.state = "cancelled"
+            saved = len(download.files)
+            download.stage = f"Cancelled, {saved} already saved" if saved else "Cancelled"
         except DownloadError as error:
             download.state, download.stage = "failed", readable_error(str(error))
         except OSError as error:
@@ -188,45 +243,75 @@ class DownloadQueue:
             download.state, download.stage = "failed", readable_error(str(error))
         else:
             download.state, download.percent = "done", 100
-            download.stage = "Saved, but some videos were skipped" if skipped else "Saved"
+            download.stage = "Saved, but some items were skipped" if skipped else "Saved"
         finally:
             download.speed = download.eta = None
 
     def _fetch(self, download: Download) -> bool:
-        """Download into a scratch folder, then move the finished files out.
+        """Download into a scratch folder, moving each file out once it's finished.
 
-        Cancelled or failed downloads leave nothing behind this way, and an
-        existing file with the same name is never touched.
+        Half-finished downloads leave nothing behind this way, and a file with
+        the same name is never replaced, whether it was there before or came
+        from the same playlist. Returns whether anything had to be skipped.
         """
         work = Path(tempfile.mkdtemp(prefix=WORK_PREFIX, dir=download.folder))
-        finished: list[Path] = []
         output = YtdlpLog()
         progress = Progress(download)
+
+        def move_out(finished: str) -> None:
+            path = Path(finished)
+            with self._lock:
+                target = free_name(download.folder / path.relative_to(work))
+                target.parent.mkdir(parents=True, exist_ok=True)
+                path.rename(target)
+                download.files.append(target)
+
         options = ytdlp_options(download.choice, download.extras) | {
             "outtmpl": download.filename,
             "paths": {"home": str(work)},
             "logger": output,
             "progress_hooks": [progress.on_download],
             "postprocessor_hooks": [progress.on_postprocess],
-            "post_hooks": [lambda path: finished.append(Path(path))],
+            "post_hooks": [move_out],
             # Lets a playlist carry on when one of its videos is unavailable.
             "ignoreerrors": "only_download",
         }
         try:
-            with YoutubeDL(BASE_OPTIONS | options) as ydl:
-                failed = ydl.download([download.url])
+            failed = False
+            for url, tags in self._sources(download, output):
+                progress.check_stopped()
+                if url is None:
+                    failed = True
+                    continue
+                with YoutubeDL(BASE_OPTIONS | options) as ydl:
+                    if tags:
+                        ydl.add_post_processor(tags, when="pre_process")
+                    failed |= bool(ydl.download([url]))
             progress.check_stopped()
-            if not finished:
+            if not download.files:
                 raise DownloadError(output.last_error)
-            with self._lock:
-                for path in finished:
-                    target = free_name(download.folder / path.relative_to(work))
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    path.rename(target)
-                    download.files.append(target)
-            return bool(failed)
+            return failed
         finally:
             shutil.rmtree(work, ignore_errors=True)
+
+    def _sources(self, download: Download, output: YtdlpLog) -> Iterator[tuple]:
+        """What to hand to yt-dlp: the link itself, or a YouTube match per Spotify song."""
+        if not spotify.is_spotify(download.url):
+            yield download.url, None
+            return
+
+        songs = spotify.read(download.url).songs
+        options = BASE_OPTIONS | download.extras.overrides | {"logger": output}
+        for number, song in enumerate(songs, 1):
+            position = f" {number} of {len(songs)}" if len(songs) > 1 else ""
+            download.stage = f"Finding song{position}"
+            url = spotify.find_on_youtube(song, options)
+            if url is None:
+                output.error(f"Couldn't find {song.name} on YouTube.")
+                yield None, None
+            else:
+                song = spotify.with_details(song)
+                yield url, spotify.SpotifyTags(song, number, len(songs))
 
 
 class Progress:

@@ -22,7 +22,7 @@
 
     <form id="form" autocomplete="off">
       <input id="url" type="text" inputmode="url" spellcheck="false"
-             aria-label="Video link" placeholder="Paste a YouTube link">
+             aria-label="Video link" placeholder="Paste a YouTube, TikTok, Instagram or Spotify link">
       <p class="error" id="url-error" role="alert" hidden></p>
 
       <div id="preview" hidden>
@@ -32,6 +32,7 @@
           <p class="muted" id="preview-details"></p>
         </div>
       </div>
+      <p class="muted" id="preview-note" hidden></p>
 
       <div class="row">
         <span class="label" id="kind-label">Save as</span>
@@ -136,6 +137,18 @@
       <label class="stacked">Downloads at once
         <input id="parallel" type="number" min="1" max="8">
         <span class="muted">Applies after a restart.</span>
+      </label>
+      <label class="stacked">Sign-in
+        <select id="sign-in-from">
+          <option value="">Don't use an account</option>
+          <option value="firefox">Use my Firefox sign-ins</option>
+          <option value="chrome">Use my Chrome sign-ins</option>
+          <option value="edge">Use my Edge sign-ins</option>
+          <option value="brave">Use my Brave sign-ins</option>
+          <option value="safari">Use my Safari sign-ins</option>
+        </select>
+        <span class="muted">For posts that need an account, mostly on Instagram. On Windows,
+          Firefox is the one that works reliably.</span>
       </label>
       <label><input id="embed-thumbnail" type="checkbox"> Add the thumbnail as cover art</label>
       <label><input id="embed-metadata" type="checkbox"> Add title, channel and chapters</label>

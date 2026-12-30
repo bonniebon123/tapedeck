@@ -11,6 +11,7 @@ const state = {
   formats: null,
   resolutions: [],
   bitrates: [],
+  audioOnly: false, // Spotify links have no video to offer
   video: null, // what the current link points to, once looked up
 };
 
@@ -39,7 +40,7 @@ async function start() {
 
   $("url").addEventListener("input", onLinkChanged);
   $("quality").addEventListener("change", () =>
-    remember({ [`${state.settings.kind}_quality`]: Number($("quality").value) }),
+    remember({ [`${currentKind()}_quality`]: Number($("quality").value) }),
   );
   $("place").addEventListener("change", () => remember({ place: Number($("place").value) }));
   $("form").addEventListener("submit", onDownload);
@@ -62,15 +63,18 @@ function remember(changes) {
   api.save_settings(state.settings).catch((error) => showError($("download-error"), error));
 }
 
+const currentKind = () => (state.audioOnly ? "audio" : state.settings.kind);
+
 function render() {
   const { settings, formats } = state;
-  const kind = settings.kind;
+  const kind = currentKind();
   const format = settings[`${kind}_format`];
 
   applyTheme(settings);
   fillSwitch(
     $("kinds"), "kind",
-    [{ value: "video", label: "Video" }, { value: "audio", label: "Audio" }],
+    [{ value: "video", label: "Video" }, { value: "audio", label: "Audio" }]
+      .filter(({ value }) => value === "audio" || !state.audioOnly),
     kind, (value) => pick("kind", value),
   );
   fillSwitch(
@@ -94,7 +98,7 @@ function render() {
 }
 
 function pick(group, value) {
-  remember(group === "kind" ? { kind: value } : { [`${state.settings.kind}_format`]: value });
+  remember(group === "kind" ? { kind: value } : { [`${currentKind()}_format`]: value });
   // Rendering replaced the radio button, so give the new one keyboard focus.
   document.querySelector(`input[name="${group}"]:checked`)?.focus();
 }
@@ -153,8 +157,9 @@ function onLinkChanged() {
   lookupNumber += 1;
   showError($("url-error"), null);
   showError($("download-error"), null);
-  setVideo(null);
   const url = $("url").value.trim();
+  state.audioOnly = /^https?:\/\/[\w.]*spotify\.(com|link)\//i.test(url);
+  setVideo(null);
   if (/^https?:\/\/\S+\.\S+/i.test(url)) {
     lookupTimer = setTimeout(() => lookUp(url, lookupNumber), LOOKUP_DELAY);
   }
@@ -180,14 +185,15 @@ function setVideo(video) {
   $("preview").hidden = !video;
   if (video) {
     const length = video.live ? "Live now" : formatDuration(video.duration);
-    const amount = video.count === null ? length : `Playlist, ${video.count} videos`;
+    const amount = video.count === null ? length : `${video.count} ${video.unit ?? "videos"}`;
     $("preview-title").textContent = video.title;
     $("preview-details").textContent = [video.channel, amount].filter(Boolean).join(" · ");
     $("preview-image").style.visibility = video.thumbnail ? "visible" : "hidden";
     if (video.thumbnail) $("preview-image").src = video.thumbnail;
   }
-  const { kind } = state.settings;
-  renderQuality(kind, state.formats[kind][state.settings[`${kind}_format`]].lossless);
+  $("preview-note").textContent = video?.note ?? "";
+  $("preview-note").hidden = !video?.note;
+  render();
 }
 
 function formatDuration(seconds) {
@@ -200,6 +206,7 @@ function formatDuration(seconds) {
 async function onDownload(event) {
   event.preventDefault();
   const { settings, video } = state;
+  const kind = currentKind();
   const url = $("url").value.trim();
   showError($("download-error"), null);
   if (!url) {
@@ -210,8 +217,8 @@ async function onDownload(event) {
   $("download").disabled = true;
   try {
     const choice = {
-      kind: settings.kind,
-      format: settings[`${settings.kind}_format`],
+      kind,
+      format: settings[`${kind}_format`],
       quality: Number($("quality").value),
     };
     await api.download(url, video?.title ?? "", choice, settings.places[settings.place]);

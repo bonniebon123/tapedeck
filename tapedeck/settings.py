@@ -12,6 +12,9 @@ from yt_dlp import YoutubeDL
 from tapedeck.formats import AUDIO, VIDEO
 from tapedeck.places import Place
 
+# Browsers whose sign-ins yt-dlp can borrow for posts that need an account.
+BROWSERS = ("firefox", "chrome", "edge", "brave", "safari")
+
 DEFAULT_FILENAME = "%(title).150B.%(ext)s"
 
 
@@ -43,6 +46,7 @@ class Settings:
     embed_metadata: bool = True
     embed_thumbnail: bool = True
     parallel: int = 2
+    sign_in_from: str = ""  # one of BROWSERS; empty never touches a browser
     ytdlp: dict = field(default_factory=dict)
 
     @classmethod
@@ -72,6 +76,8 @@ class Settings:
             settings.appearance = defaults.appearance
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", settings.accent):
             settings.accent = defaults.accent
+        if settings.sign_in_from not in BROWSERS:
+            settings.sign_in_from = defaults.sign_in_from
         if filename_problem(settings.filename):
             settings.filename = defaults.filename
         settings.video_quality = max(0, settings.video_quality)
@@ -79,6 +85,11 @@ class Settings:
         settings.parallel = min(max(1, settings.parallel), 8)
         settings.place = min(max(0, settings.place), len(settings.places) - 1)
         return settings
+
+    def ytdlp_options(self) -> dict:
+        """Options that apply to every request, with the user's own ones on top."""
+        sign_in = {"cookiesfrombrowser": (self.sign_in_from,)} if self.sign_in_from else {}
+        return sign_in | self.ytdlp
 
     def to_dict(self) -> dict:
         return asdict(self)

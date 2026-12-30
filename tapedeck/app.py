@@ -11,7 +11,7 @@ from pathlib import Path
 import webview
 from yt_dlp.version import __version__ as ytdlp_version
 
-from tapedeck import __version__, formats, settings
+from tapedeck import __version__, formats, settings, spotify
 from tapedeck.downloads import DownloadQueue, look_up, readable_error
 from tapedeck.formats import Choice, Extras
 from tapedeck.places import Place
@@ -51,7 +51,7 @@ class Api:
 
     def look_up(self, url: str) -> dict:
         try:
-            return look_up(check_url(url))
+            return look_up(check_url(url), self._settings.ytdlp_options())
         except Exception as error:
             raise ValueError(readable_error(str(error))) from None
 
@@ -65,6 +65,8 @@ class Api:
 
     def download(self, url: str, title: str, choice: dict, place: dict) -> None:
         url = check_url(url)
+        if spotify.is_spotify(url) and choice.get("kind") != "audio":
+            raise ValueError("Spotify links can only be saved as audio.")
         self._queue.add(
             url=url,
             title=title or url,
@@ -74,7 +76,7 @@ class Api:
             extras=Extras(
                 metadata=self._settings.embed_metadata,
                 thumbnail=self._settings.embed_thumbnail,
-                overrides=self._settings.ytdlp,
+                overrides=self._settings.ytdlp_options(),
             ),
         )
 

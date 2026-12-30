@@ -135,6 +135,7 @@ h1 { font-size: 1.15em; font-weight: 700; }
   margin-top: var(--gap);
 }
 #preview img { width: 128px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--corner); background: var(--line); }
+#preview-note { margin-top: 8px; }
 #preview-title, .item-title {
   font-weight: 600;
   display: -webkit-box;
